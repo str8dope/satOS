@@ -1,3 +1,6 @@
+# Local imported genuine Windows assets (never committed to git)
+win-assets/
+
 # Build outputs and artifacts
 out/
 dist/

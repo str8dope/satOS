@@ -885,13 +885,13 @@ def handle_request(req, expected_token):
         tm = load_theme_module()
         if not tm:
             return {"ok": False, "items": []}
-        cur = tm.get_current_state().get("theme_id", "win98")
+        cur = tm.get_current_state().get("theme_id", "win7-aero")
         items = [
             {
                 "id": t["id"],
                 "name": t["name"],
-                "family": t["family"],
-                "has_msstyles": 1 if t["msstyles"] else 0,
+                "family": t.get("era", t.get("family", "")),
+                "has_msstyles": 1 if t.get("wine_msstyles", t.get("msstyles", "")) else 0,
                 "active": 1 if t["id"] == cur else 0,
             }
             for t in tm.all_themes()

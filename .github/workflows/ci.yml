@@ -37,12 +37,13 @@ jobs:
             src/session/satos-session \
             src/session/satos-wayland-session \
             src/session/satos-wine-init \
+            src/session/install-desktop-entries.sh \
             src/installer/satos-install \
             vm/run-vm.sh; do
             bash -n "$f"
             echo "OK $f"
           done
-          python3 build/install-openbox-themes.py --themes-dir /tmp/satos-ci-ob-themes
+          python3 -m py_compile build/import-win-assets.py src/bridge/satos-theme src/bridge/satos-theme-gui
 
       - name: Run satos-bridge unit tests
         run: python3 -m unittest discover -s src/bridge -p "test_*.py" -v

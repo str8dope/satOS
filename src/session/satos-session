@@ -1,5 +1,5 @@
 #!/bin/bash
-# satos-session: Main X11 session for satOS (Openbox + Bridge + Wine Win32 Shell)
+# satos-session: Main XFCE4 Windows 7 Aero / XP / Classic X11 session for satOS 0.5
 set -u
 
 export DISPLAY="${DISPLAY:-:0}"
@@ -7,20 +7,15 @@ export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
 export SATOS_BRIDGE_PORT="${SATOS_BRIDGE_PORT:-47320}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-export XCURSOR_THEME="Chicago95_Standard_Cursors"
-export XCURSOR_SIZE=24
-mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.config/openbox" 2>/dev/null || true
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME/Desktop" "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml" \
+         "$HOME/.config/xfce4/panel/launcher-2" "$HOME/.config/xfce4/panel/launcher-3" \
+         "$HOME/.config/xfce4/panel/launcher-4" "$HOME/.config/autostart" 2>/dev/null || true
 
 LOG="$HOME/.satos-session.log"
 exec >>"$LOG" 2>&1
-echo "=== satOS session starting $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+echo "=== satOS 0.5 XFCE Aero session starting $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 
-# Ensure user-writable Openbox config so live Windows theme switching works without root
-if [ ! -f "$HOME/.config/openbox/rc.xml" ] && [ -f /etc/satos/openbox-rc.xml ]; then
-    cp /etc/satos/openbox-rc.xml "$HOME/.config/openbox/rc.xml"
-fi
-
-# Ensure a usable default resolution in virtual displays
+# Ensure a clean default 1024x768 resolution in virtual displays
 if command -v xrandr >/dev/null 2>&1; then
     OUT="$(xrandr --current 2>/dev/null | awk '/ connected/{print $1; exit}')"
     if [ -n "$OUT" ]; then
@@ -28,63 +23,72 @@ if command -v xrandr >/dev/null 2>&1; then
     fi
 fi
 
-# Apply classic Windows 95 cursors and clean theme background color
-if [ -f "$HOME/.Xresources" ] && command -v xrdb >/dev/null 2>&1; then
-    xrdb -merge "$HOME/.Xresources" 2>/dev/null || true
+# Seed XFCE4 Windows 7 Aero default config + pinned Superbar launchers on first login
+if [ ! -f "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" ]; then
+    cp -f /etc/satos/xfce4/xfce4-panel.xml   "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/"
+    cp -f /etc/satos/xfce4/xfwm4.xml         "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/"
+    cp -f /etc/satos/xfce4/xsettings.xml     "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/"
+    cp -f /etc/satos/xfce4/xfce4-desktop.xml "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/"
+    cp -f /etc/satos/xfce4/whiskermenu-1.rc  "$HOME/.config/xfce4/panel/whiskermenu-1.rc"
+    for f in thunar.desktop org.xfce.thunar.desktop; do
+        [ -f "/usr/share/applications/$f" ] && cp -f "/usr/share/applications/$f" "$HOME/.config/xfce4/panel/launcher-2/thunar.desktop"
+    done
+    [ -f /usr/share/applications/firefox-esr.desktop ] && cp -f /usr/share/applications/firefox-esr.desktop "$HOME/.config/xfce4/panel/launcher-3/firefox-esr.desktop"
+    [ -f /usr/share/applications/satos-zone.desktop ]  && cp -f /usr/share/applications/satos-zone.desktop  "$HOME/.config/xfce4/panel/launcher-4/satos-zone.desktop"
 fi
-BG_HEX="$(python3 -c 'import json,os; p=os.path.expanduser("~/.config/satos/theme.json"); print(json.load(open(p))["shell"]["bg"])' 2>/dev/null || echo '#008080')"
-xsetroot -solid "$BG_HEX" -cursor_name left_ptr 2>/dev/null || true
+if [ ! -f "$HOME/.config/picom.conf" ] && [ -f /etc/satos/picom-aero.conf ]; then
+    cp -f /etc/satos/picom-aero.conf "$HOME/.config/picom.conf"
+fi
 
-# Start PulseAudio/PipeWire user audio if not already running
-if command -v pipewire >/dev/null 2>&1 && ! pgrep -u "$USER" pipewire >/dev/null 2>&1; then
-    pipewire >/dev/null 2>&1 &
-    pipewire-pulse >/dev/null 2>&1 &
-    wireplumber >/dev/null 2>&1 &
-elif command -v pulseaudio >/dev/null 2>&1 && ! pulseaudio --check 2>/dev/null; then
+# Populate clean desktop shortcuts (Install satOS only on live ISO)
+seed_desktop_shortcut() {
+    local src="$1"
+    local dst="$HOME/Desktop/$(basename "$src")"
+    if [ -f "$src" ] && [ ! -f "$dst" ]; then
+        cp -f "$src" "$dst"
+        chmod +x "$dst"
+    fi
+}
+seed_desktop_shortcut /usr/share/applications/satos-zone.desktop
+seed_desktop_shortcut /usr/share/applications/satos-themes.desktop
+seed_desktop_shortcut /usr/share/applications/satos-store.desktop
+if [ -d /run/live/medium ]; then
+    seed_desktop_shortcut /usr/share/applications/satos-install.desktop
+else
+    rm -f "$HOME/Desktop/satos-install.desktop"
+fi
+
+# Autostart inside XFCE D-Bus session: bind wallpaper to live monitor, launch picom Aero blur, trust icons
+cat > "$HOME/.config/autostart/satos-postboot.desktop" <<'AE'
+[Desktop Entry]
+Type=Application
+Name=satOS Aero Theme & Compositor Init
+Exec=/bin/bash -c 'sleep 2; for d in "$HOME/Desktop/"*.desktop; do [ -f "$d" ] && gio set "$d" metadata::trusted true 2>/dev/null || true; done; CUR=$(python3 -c "import json,os; p=os.path.expanduser(\"~/.config/satos/theme.json\"); print(json.load(open(p)).get(\"theme_id\",\"win7-aero\"))" 2>/dev/null || echo win7-aero); /usr/local/bin/satos-theme apply "$CUR" --no-restart >/dev/null 2>&1 || true; for w in "/opt/satos/media/Windows Logon.wav" "/opt/satos/media/Windows Logon Sound.wav" "/opt/satos/media/ReactOS_LogOn.wav"; do [ -f "$w" ] && command -v paplay >/dev/null && (paplay "$w" >/dev/null 2>&1 &) && break; done'
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+AE
+
+# Start PulseAudio if not already running
+if command -v pulseaudio >/dev/null 2>&1 && ! pulseaudio --check 2>/dev/null; then
     pulseaudio --start --exit-idle-time=-1 >/dev/null 2>&1 || true
 fi
 
-# Generate per-session bridge token
+# Start Linux <-> Win32 hybrid bridge daemon
 TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
 export SATOS_BRIDGE_TOKEN="$TOKEN"
-
-# Start Openbox window manager with user-switchable Windows theme config
-openbox --config-file "$HOME/.config/openbox/rc.xml" &
-OB_PID=$!
-
-# Start Linux <-> Win32 hybrid bridge daemon
 python3 /usr/local/lib/satos/satos-bridge.py \
     --port "$SATOS_BRIDGE_PORT" \
     --token-file "$XDG_RUNTIME_DIR/satos-bridge.token" &
 BRIDGE_PID=$!
 
-# Wait briefly for bridge TCP readiness
-for _ in $(seq 1 30); do
-    if python3 -c "import socket; s=socket.create_connection(('127.0.0.1', ${SATOS_BRIDGE_PORT}), 0.2); s.close()" 2>/dev/null; then
-        break
-    fi
-    sleep 0.2
-done
-
-# Initialize / refresh Wine prefix (fast when pre-warmed in squashfs)
+# Refresh Wine prefix cleanly
 /usr/local/bin/satos-wine-init
 
-# Subtle classic logon sound (non-blocking, silent if no audio hardware)
-if [ -f /opt/satos/media/ReactOS_LogOn.wav ] && command -v paplay >/dev/null 2>&1; then
-    paplay /opt/satos/media/ReactOS_LogOn.wav >/dev/null 2>&1 &
+# Launch full XFCE4 desktop session
+if command -v dbus-run-session >/dev/null 2>&1; then
+    dbus-run-session -- startxfce4
+else
+    startxfce4
 fi
 
-echo "Launching Win32 satos-shell.exe ..."
-# Supervise Win32 shell; also cleanly restarts when satos-theme switches .msstyles live
-while kill -0 "$OB_PID" 2>/dev/null; do
-    wine "C:\\satOS\\satos-shell.exe"
-    RC=$?
-    echo "satos-shell.exe exited rc=$RC at $(date -u +%H:%M:%S)"
-    if ! kill -0 "$OB_PID" 2>/dev/null; then
-        break
-    fi
-    sleep 0.4
-done
-
 kill "$BRIDGE_PID" 2>/dev/null || true
-wait "$OB_PID" 2>/dev/null || true

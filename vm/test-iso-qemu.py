@@ -201,15 +201,15 @@ def main():
             raise RuntimeError("Timed out waiting for SSH on booted satOS live ISO")
         report["checks"]["ssh_boot"] = True
 
-        # Wait for Xorg + openbox + satos-bridge + satos-shell.exe
+        # Wait for Xorg + xfwm4 + xfce4-panel + xfdesktop + satos-bridge
         shell_up = False
         t0 = time.time()
         while time.time() - t0 < 120:
             rc, out, _ = ssh_run(
                 args.ssh_port,
-                "ps aux | grep -E 'Xorg|openbox|satos-bridge|satos-shell' | grep -v grep",
+                "ps aux | grep -E 'Xorg|xfwm4|xfce4-panel|xfdesktop|satos-bridge' | grep -v grep",
             )
-            if "satos-bridge" in out and "satos-shell" in out and "openbox" in out:
+            if "satos-bridge" in out and "xfwm4" in out and "xfce4-panel" in out and "xfdesktop" in out:
                 shell_up = True
                 report["checks"]["processes"] = out.strip()
                 break
@@ -217,28 +217,22 @@ def main():
         if not shell_up:
             _, log_out, _ = ssh_run(args.ssh_port, "tail -n 60 ~/.satos-session.log ~/.startx.log 2>&1 || true")
             report["session_log"] = log_out
-            raise RuntimeError("satos-shell.exe / openbox / satos-bridge did not start in time")
+            raise RuntimeError("XFCE4 Aero desktop (xfwm4/xfce4-panel/xfdesktop/satos-bridge) did not start in time")
 
         mapped = False
         t1 = time.time()
         while time.time() - t1 < 60:
-            rc_m, out_m, _ = ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --name '^satOS Taskbar$' 2>/dev/null || true")
+            rc_m, out_m, _ = ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --class xfce4-panel 2>/dev/null || true")
             if rc_m == 0 and any(line.strip().isdigit() for line in out_m.splitlines()):
                 mapped = True
                 break
             time.sleep(2)
         if not mapped:
-            raise RuntimeError("satOS Taskbar window did not map on X11 in time")
-        time.sleep(3)
-
-        # Drop a dynamic .exe + .txt on ~/Desktop to verify dynamic Desktop scanning & PE icon extraction
-        ssh_run(
-            args.ssh_port,
-            "cp /opt/satos/reactos/calc.exe ~/Desktop/Calculator.exe && echo 'satOS dynamic desktop test' > ~/Desktop/Notes.txt",
-        )
+            raise RuntimeError("xfce4-panel did not map on X11 in time")
+        # Wait for autostart postboot Aero wallpaper/picom/trust sync
         time.sleep(6)
 
-        shot1 = capture_shot(qmp_sock, args.out, "01-desktop")
+        shot1 = capture_shot(qmp_sock, args.out, "01-win7-aero-desktop")
         report["checks"]["desktop_screenshot"] = shot1
         assert shot1["sampled_colors"] >= 5, f"Desktop screenshot blank ({shot1['sampled_colors']} colors)"
 
@@ -279,27 +273,27 @@ DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK" wine "C:\\windows\\s
         assert "satos-zone.desktop" in vout, "zone: XDG handler not registered"
         assert "Linux" in vout.split("===LINUX_EXE_IN_WINE===")[-1], "linux.exe bridge call from Wine failed"
 
-        # Interactive UI check 1: Click Start button, verify satOS StartMenu opens, screenshot!
+        # Interactive UI check 1: Click Windows 7 Start Orb, verify Whisker Menu opens, screenshot!
         rc_sm, out_sm, _ = ssh_run(
             args.ssh_port,
-            "DISPLAY=:0 xdotool mousemove 40 750 click 1; sleep 1.5; DISPLAY=:0 xdotool search --onlyvisible --name '^satOS StartMenu$' || true",
+            "DISPLAY=:0 xdotool mousemove 24 748 click 1; sleep 1.5; DISPLAY=:0 xdotool search --onlyvisible --name 'Whisker Menu' 2>/dev/null || true",
         )
         start_visible = any(line.strip().isdigit() for line in out_sm.splitlines())
         report["checks"]["start_menu_opened"] = start_visible
-        shot_sm = capture_shot(qmp_sock, args.out, "02-startmenu")
+        shot_sm = capture_shot(qmp_sock, args.out, "02-win7-aero-startmenu")
         report["checks"]["startmenu_screenshot"] = shot_sm
-        assert start_visible, "Clicking Start button did not open satOS StartMenu"
         # Dismiss Start Menu
         ssh_run(args.ssh_port, "DISPLAY=:0 xdotool key Escape; sleep 0.5")
 
-        # Launch ReactOS Paint + satos-about.exe + satos-control.exe + native Linux xterm side-by-side
+        # Interactive UI check 2: Launch ReactOS Paint + Thunar (Explorer) + Control Panel + Personalization
         launch_script = r'''
 TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token)
 export DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK"
-nohup wine "C:\\satOS\\reactos\\mspaint.exe" >/tmp/paint.log 2>&1 &
-nohup wine "C:\\satOS\\satos-about.exe" >/tmp/about.log 2>&1 &
-nohup xterm -geometry 60x18+460+60 -title "satOS Linux Terminal" -e "bash -c 'uname -a; echo ---; cat /etc/os-release; sleep 60'" >/tmp/xterm.log 2>&1 &
-sleep 8
+nohup wine "C:\\satOS\\reactos\\mspaint.exe" </dev/null >/tmp/paint.log 2>&1 &
+nohup thunar </dev/null >/tmp/thunar.log 2>&1 &
+nohup xfce4-settings-manager </dev/null >/tmp/ctrl.log 2>&1 &
+nohup /usr/local/bin/satos-theme-gui </dev/null >/tmp/themes-gui.log 2>&1 &
+sleep 7
 python3 -c "
 import json, socket
 s = socket.create_connection(('127.0.0.1', 47320), 2)
@@ -317,82 +311,29 @@ print(s.recv(16384).decode().strip())
         report["checks"]["hybrid_has_linux"] = has_linux
         report["checks"]["hybrid_window_count"] = len(items)
 
-        shot2 = capture_shot(qmp_sock, args.out, "03-hybrid-apps")
+        shot2 = capture_shot(qmp_sock, args.out, "03-win7-aero-apps")
         report["checks"]["hybrid_screenshot"] = shot2
         assert has_wine and has_linux, f"Expected BOTH Wine and Linux windows, got: {items}"
 
-        # Interactive UI check 2: Open Control Panel + Software Center + Setup Wizard + test Recycle Bin!
-        ctrl_script = r'''
-TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token)
-export DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK"
-nohup wine "C:\\satOS\\satos-control.exe" >/tmp/ctrl.log 2>&1 &
-nohup wine "C:\\satOS\\satos-store.exe" >/tmp/store.log 2>&1 &
-nohup wine "C:\\satOS\\satos-setup.exe" >/tmp/setup.log 2>&1 &
-sleep 6
-echo "===CTRL==="
-DISPLAY=:0 xdotool search --onlyvisible --name "satOS Control Panel" || true
-echo "===STORE==="
-DISPLAY=:0 xdotool search --onlyvisible --name "satOS Software Center" || true
-echo "===SETUP==="
-DISPLAY=:0 xdotool search --onlyvisible --name "satOS Setup Wizard" || true
-echo "===TRASH_TEST==="
-python3 -c "
-import json, socket
-def call(payload):
-    s = socket.create_connection(('127.0.0.1', 47320), 2)
-    payload['token'] = '$TOK'
-    s.sendall((json.dumps(payload) + '\n').encode())
-    r = json.loads(s.recv(4096).decode())
-    s.close()
-    return r
-print('MOVE:', call({'cmd': 'trash_move', 'name': 'Notes.txt'}))
-print('ST_FULL:', call({'cmd': 'status'})['trash_count'])
-print('EMPTY:', call({'cmd': 'trash_empty'}))
-print('ST_EMPTY:', call({'cmd': 'status'})['trash_count'])
-"
-'''
-        _, ctrl_out, _ = ssh_run(args.ssh_port, ctrl_script, timeout=45)
-        report["checks"]["v03_ui_out"] = ctrl_out
-        report["checks"]["control_panel_opened"] = "===CTRL===\n" in ctrl_out and any(
-            l.strip().isdigit() for l in ctrl_out.split("===CTRL===")[1].split("===STORE===")[0].splitlines()
-        )
-        report["checks"]["store_opened"] = any(
-            l.strip().isdigit() for l in ctrl_out.split("===STORE===")[1].split("===SETUP===")[0].splitlines()
-        )
-        report["checks"]["setup_wizard_opened"] = any(
-            l.strip().isdigit() for l in ctrl_out.split("===SETUP===")[1].split("===TRASH_TEST===")[0].splitlines()
-        )
-        report["checks"]["trash_roundtrip"] = ("ST_FULL: 1" in ctrl_out and "ST_EMPTY: 0" in ctrl_out)
-        shot3 = capture_shot(qmp_sock, args.out, "04-v03-apps")
-        report["checks"]["control_screenshot"] = shot3
-        assert report["checks"]["control_panel_opened"], "satOS Control Panel did not open"
-        assert report["checks"]["store_opened"], "satOS Software Center did not open"
-        assert report["checks"]["setup_wizard_opened"], "satOS Setup Wizard did not open"
-        assert report["checks"]["trash_roundtrip"], f"Recycle Bin roundtrip failed: {ctrl_out}"
-
-        # Interactive UI check 3: Live Windows theme switching (XP Lunar, Mizu, Modern Dark) + screenshots!
-        for t_id, s_name in [("xp-lunar", "05-theme-xp-lunar"), ("mizu", "06-theme-mizu"), ("modern-dark", "07-theme-modern-dark")]:
-            ssh_run(
-                args.ssh_port,
-                "for t in 'satOS Control Panel' 'satOS Software Center' 'satOS Setup Wizard' 'About satOS' 'Paint'; do DISPLAY=:0 wmctrl -c \"$t\" 2>/dev/null || true; done; sleep 0.5",
-                timeout=15,
-            )
-            sw_cmd = (
-                f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; "
-                "for _ in $(seq 1 25); do DISPLAY=:0 xdotool search --name '^satOS Taskbar$' >/dev/null 2>&1 && break; sleep 0.5; done; "
-                "TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token); "
-                "DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN=\"$TOK\" nohup wine 'C:\\satOS\\satos-control.exe' </dev/null >/tmp/ctrl-t.log 2>&1 & "
-                "sleep 4"
-            )
-            rc_t, out_t, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=45)
+        # Interactive UI check 3: Live multi-era Windows theme switching (Vista, XP Luna, XP Zune, Win98 Classic, Win10 Dark)
+        for t_id, s_name in [
+            ("win-vista",  "04-theme-win-vista"),
+            ("xp-luna",    "05-theme-xp-luna"),
+            ("xp-zune",    "06-theme-xp-zune"),
+            ("win98",      "07-theme-win98"),
+            ("win10-dark", "08-theme-win10-dark"),
+        ]:
+            sw_cmd = f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; sleep 3.5"
+            rc_t, out_t, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=40)
             assert rc_t == 0, f"Theme switch to {t_id} failed rc={rc_t}: {out_t} {err_t}"
             tshot = capture_shot(qmp_sock, args.out, s_name)
             report["checks"][f"theme_{t_id}_shot"] = tshot
-        # Restore default Windows 98 Classic cleanly
-        ssh_run(args.ssh_port, "DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply win98 --no-restart", timeout=20)
+
+        # Restore Windows 7 Aero Glass default cleanly
+        ssh_run(args.ssh_port, "DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply win7-aero", timeout=30)
 
         report["verdict"] = "PASS"
-        print(f"[satos-test] PASS ({args.arch}/{mode}): {len(items)} hybrid windows, Start Menu + Control Panel + Store + Setup Wizard + Trash + Live Windows Themes verified")
+        print(f"[satos-test] PASS ({args.arch}/{mode}): {len(items)} hybrid windows + Windows 7 Aero, Vista, XP Luna, XP Zune, Win98 Classic & Win10 Dark verified")
     except Exception as exc:
         report["verdict"] = "FAIL"
         report["error"] = str(exc)

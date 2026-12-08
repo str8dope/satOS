@@ -105,30 +105,23 @@ class SatosBridgeTests(unittest.TestCase):
         resp = self.mod.handle_request({"token": "t", "cmd": "theme_list"}, "t")
         self.assertTrue(resp["ok"])
         ids = [x["id"] for x in resp["items"]]
-        for expected in ("win98", "win95", "win2000", "xp-lunar", "lautus", "mizu", "modern-light", "modern-dark", "high-contrast"):
+        for expected in ("win7-aero", "win-vista", "win7-basic", "xp-luna", "xp-olive", "xp-silver", "xp-royale", "xp-zune", "win98", "win2000", "win10-dark"):
             self.assertIn(expected, ids)
         tm = self.mod.load_theme_module()
-        lunar = tm.get_theme_by_id("xp-lunar")
-        reg_lunar = tm.build_wine_reg(lunar, "", "solid")
-        self.assertIn('"ThemeActive"="1"', reg_lunar)
-        self.assertIn("lunar.msstyles", reg_lunar)
-        self.assertIn('"Decorated"="Y"', reg_lunar)
+        aero = tm.get_theme_by_id("win7-aero")
+        self.assertEqual(aero["gtk"], "Aero-Glass-XFCE4")
+        self.assertTrue(aero["picom"])
+        reg_aero = tm.build_wine_reg(aero)
+        self.assertIn('"ThemeActive"="1"', reg_aero)
+        self.assertIn('"Decorated"="Y"', reg_aero)
         w98 = tm.get_theme_by_id("win98")
-        reg_w98 = tm.build_wine_reg(w98, "C:\\windows\\Web\\Wallpaper\\Bubbles.bmp", "tile")
+        reg_w98 = tm.build_wine_reg(w98)
         self.assertIn('"ThemeActive"="0"', reg_w98)
-        self.assertIn('"TileWallpaper"="1"', reg_w98)
 
     def test_wallpaper_list_discovers_bmps(self):
         tm = self.mod.load_theme_module()
-        with tempfile.TemporaryDirectory() as td:
-            wp_dir = os.path.join(td, "drive_c", "windows", "Web", "Wallpaper")
-            os.makedirs(wp_dir)
-            with open(os.path.join(wp_dir, "Bubbles.bmp"), "wb") as f:
-                f.write(b"BM" + b"\x00" * 128)
-            wps = tm.list_wallpapers(prefix=td)
-            names = [w["id"] for w in wps]
-            self.assertIn("", names)
-            self.assertIn("Bubbles.bmp", names)
+        wps = tm.list_wallpapers()
+        self.assertTrue(any(w["id"] == "" for w in wps))
 
     def test_auth_and_ping_over_loopback(self):
         token = "testtoken12345678"

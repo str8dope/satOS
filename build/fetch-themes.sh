@@ -1,10 +1,11 @@
 #!/bin/bash
-# fetch-themes.sh: Fetch & cache open-source authentic Windows themes, cursors,
-# GTK/Openbox skins, tiled wallpapers, and real ecosystem icons:
-#   - grassmunk/Chicago95 (GPL-3.0/MIT): Win95 Openbox + GTK + Cursors + Icons + Wallpapers
-#   - B00merang-Project/Windows-XP (GPL-3.0): XP Luna/Homestead/Metallic/Royale/Zune GTK themes
-#   - B00merang-Project/Windows-10-Dark (GPL-3.0): Dark GTK + Openbox theme
-#   - Real icons from ReactOS icon DLLs, str8do.pe/favicon.ico, and official zonesetup.exe
+# fetch-themes.sh: Fetch & cache authentic Windows 7 Aero, Vista, XP, 95/98, and 10
+# XFCE4/GTK/xfwm4 pixmap themes, icon packs, cursors, classic wallpapers, and real icons:
+#   - xRUS47x/Aero-Glass-XFCE4 (CC0): Windows 7 Aero Glass GTK3 + xfwm4 + panel/WhiskerMenu + picom
+#   - B00merang-Project/Windows-7, Windows-Vista, Windows-XP, Windows-10-Dark (GPL-3.0)
+#   - B00merang-Artwork/Windows-7, Windows-XP, Windows-10-Dark (real Windows icon packs)
+#   - grassmunk/Chicago95 (GPL-3.0/MIT): Win95/98/2000 GTK/xfwm4/Icons/Cursors/Wallpapers
+#   - Real icons from ReactOS DLLs, str8do.pe/favicon.ico, and official zonesetup.exe
 set -euo pipefail
 
 CACHE_DIR=""
@@ -27,164 +28,84 @@ fi
 
 TCACHE="$CACHE_DIR/themes"
 mkdir -p "$TCACHE" "$OUT_DIR/themes" "$OUT_DIR/icons" "$OUT_DIR/cursors" \
-    "$OUT_DIR/wallpapers" "$OUT_DIR/win32-icons" "$OUT_DIR/eco-icons"
+    "$OUT_DIR/wallpapers" "$OUT_DIR/win32-icons" "$OUT_DIR/eco-icons" "$OUT_DIR/pixmaps"
 
-fetch_tar() {
+fetch_extract() {
     local url="$1"
-    local dst="$2"
-    if [ ! -s "$dst" ]; then
+    local tar_name="$2"
+    local dir_name="$3"
+    local tar_path="$TCACHE/$tar_name"
+    local ext_dir="$TCACHE/$dir_name"
+    if [ ! -s "$tar_path" ]; then
         echo "Downloading $url ..."
-        curl -fsSL --retry 3 -o "$dst.part" "$url"
-        mv -f "$dst.part" "$dst"
+        curl -fsSL --retry 3 -o "$tar_path.part" "$url"
+        mv -f "$tar_path.part" "$tar_path"
+    fi
+    if [ ! -d "$ext_dir" ] || [ -z "$(ls -A "$ext_dir" 2>/dev/null || true)" ]; then
+        rm -rf "$ext_dir" && mkdir -p "$ext_dir"
+        tar -xzf "$tar_path" -C "$ext_dir" --strip-components=1
     fi
 }
 
-# 1. Chicago95 (Win95 Openbox, GTK2/3, Cursors, Icons, Classic Wallpapers)
-C95_TAR="$TCACHE/chicago95.tar.gz"
-fetch_tar "https://codeload.github.com/grassmunk/Chicago95/tar.gz/refs/heads/master" "$C95_TAR"
-C95_TMP="$TCACHE/extract-c95"
-if [ ! -d "$C95_TMP/Theme/Chicago95" ]; then
-    rm -rf "$C95_TMP" && mkdir -p "$C95_TMP"
-    tar -xzf "$C95_TAR" -C "$C95_TMP" --strip-components=1
+# 1. Aero-Glass-XFCE4 (Windows 7 Aero Glass GTK3 + xfwm4 + WhiskerMenu/Panel + picom)
+fetch_extract "https://codeload.github.com/xRUS47x/Aero-Glass-XFCE4/tar.gz/refs/heads/main" "aero-glass-xfce4.tar.gz" "extract-aero"
+mkdir -p "$OUT_DIR/themes/Aero-Glass-XFCE4"
+cp -rf "$TCACHE/extract-aero/gtk-3.0" "$TCACHE/extract-aero/xfwm4" "$OUT_DIR/themes/Aero-Glass-XFCE4/"
+if [ -f "$TCACHE/extract-aero/picom.conf" ]; then
+    cp -f "$TCACHE/extract-aero/picom.conf" "$OUT_DIR/picom-aero.conf"
 fi
-cp -rf "$C95_TMP/Theme/Chicago95" "$OUT_DIR/themes/Chicago95"
-cp -rf "$C95_TMP/Icons/Chicago95" "$OUT_DIR/icons/Chicago95"
-cp -rf "$C95_TMP/Cursors/Chicago95_Standard_Cursors" "$OUT_DIR/cursors/Chicago95_Standard_Cursors"
 
-# Copy classic Win95/98 tiled wallpapers (PNG -> 24-bit BMP via pure-Python stdlib)
-python3 - "$C95_TMP/Extras/Backgrounds/Wallpaper" "$OUT_DIR/wallpapers" <<'PY'
-import glob, os, struct, sys, zlib
+# 2. B00merang Windows 7 & Windows Vista GTK + xfwm4 themes
+fetch_extract "https://codeload.github.com/B00merang-Project/Windows-7/tar.gz/refs/heads/master" "b00merang-win7.tar.gz" "extract-win7"
+mkdir -p "$OUT_DIR/themes/Windows-7"
+cp -rf "$TCACHE/extract-win7/"* "$OUT_DIR/themes/Windows-7/"
 
-def paeth(a, b, c):
-    p = a + b - c
-    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-    return a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+fetch_extract "https://codeload.github.com/B00merang-Project/Windows-Vista/tar.gz/refs/heads/master" "b00merang-vista.tar.gz" "extract-vista"
+mkdir -p "$OUT_DIR/themes/Windows-Vista"
+cp -rf "$TCACHE/extract-vista/"* "$OUT_DIR/themes/Windows-Vista/"
 
-def png_to_bmp(png_path, bmp_path):
-    raw = open(png_path, "rb").read()
-    if raw[:8] != b"\x89PNG\r\n\x1a\n":
-        return False
-    pos = 8
-    w = h = bd = ct = 0
-    plte = b""
-    idat = bytearray()
-    while pos + 8 <= len(raw):
-        ln, tag = struct.unpack_from(">I4s", raw, pos)
-        chunk = raw[pos + 8 : pos + 8 + ln]
-        pos += 12 + ln
-        if tag == b"IHDR":
-            w, h, bd, ct, comp, filt, inter = struct.unpack(">IIBBBBB", chunk)
-            if inter != 0 or comp != 0 or filt != 0:
-                return False
-        elif tag == b"PLTE":
-            plte = chunk
-        elif tag == b"IDAT":
-            idat.extend(chunk)
-        elif tag == b"IEND":
-            break
-    data = zlib.decompress(bytes(idat))
-    bpp_map = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
-    if ct not in bpp_map:
-        return False
-    ch = bpp_map[ct]
-    stride = (w * ch * bd + 7) // 8
-    f_bpp = max(1, (ch * bd + 7) // 8)
-    recon = []
-    prev = bytearray(stride)
-    p = 0
-    for _ in range(h):
-        ft = data[p]; p += 1
-        row = bytearray(data[p : p + stride]); p += stride
-        if ft == 1:
-            for i in range(f_bpp, stride): row[i] = (row[i] + row[i - f_bpp]) & 0xFF
-        elif ft == 2:
-            for i in range(stride): row[i] = (row[i] + prev[i]) & 0xFF
-        elif ft == 3:
-            for i in range(stride):
-                a = row[i - f_bpp] if i >= f_bpp else 0
-                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
-        elif ft == 4:
-            for i in range(stride):
-                a = row[i - f_bpp] if i >= f_bpp else 0
-                c = prev[i - f_bpp] if i >= f_bpp else 0
-                row[i] = (row[i] + paeth(a, prev[i], c)) & 0xFF
-        recon.append(bytes(row))
-        prev = row
-
-    pad = (4 - (w * 3) % 4) % 4
-    pad_b = b"\x00" * pad
-    bmp_rows = bytearray()
-    for y in range(h - 1, -1, -1):
-        row = recon[y]
-        out_row = bytearray(w * 3)
-        for x in range(w):
-            if ct == 2 and bd == 8:
-                r, g, b = row[x*3], row[x*3+1], row[x*3+2]
-            elif ct == 6 and bd == 8:
-                r, g, b = row[x*4], row[x*4+1], row[x*4+2]
-            elif ct == 0 and bd == 8:
-                r = g = b = row[x]
-            elif ct == 4 and bd == 8:
-                r = g = b = row[x*2]
-            elif ct == 3:
-                if bd == 8:
-                    idx = row[x]
-                elif bd == 4:
-                    idx = (row[x >> 1] >> (4 if (x & 1) == 0 else 0)) & 0xF
-                elif bd == 2:
-                    idx = (row[x >> 2] >> (6 - 2 * (x & 3))) & 0x3
-                elif bd == 1:
-                    idx = (row[x >> 3] >> (7 - (x & 7))) & 1
-                else:
-                    idx = 0
-                r, g, b = plte[idx*3], plte[idx*3+1], plte[idx*3+2]
-            else:
-                r = g = b = 128
-            out_row[x*3] = b; out_row[x*3+1] = g; out_row[x*3+2] = r
-        bmp_rows.extend(out_row)
-        bmp_rows.extend(pad_b)
-    img_sz = len(bmp_rows)
-    hdr = struct.pack("<2sIHHI", b"BM", 54 + img_sz, 0, 0, 54)
-    dib = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, img_sz, 2835, 2835, 0, 0)
-    with open(bmp_path, "wb") as f:
-        f.write(hdr + dib + bytes(bmp_rows))
-    return True
-
-src_dir, dst_dir = sys.argv[1], sys.argv[2]
-converted = 0
-for png in sorted(glob.glob(os.path.join(src_dir, "*.png"))):
-    base = os.path.splitext(os.path.basename(png))[0]
-    if png_to_bmp(png, os.path.join(dst_dir, base + ".bmp")):
-        converted += 1
-print(f"Converted {converted} classic Windows wallpapers to BMP")
-PY
-
-# 2. B00merang Windows XP GTK themes (Luna, Homestead, Metallic, Royale, Royale Dark, Zune)
-XP_TAR="$TCACHE/b00merang-winxp.tar.gz"
-fetch_tar "https://codeload.github.com/B00merang-Project/Windows-XP/tar.gz/refs/heads/master" "$XP_TAR"
-XP_TMP="$TCACHE/extract-winxp"
-if [ ! -d "$XP_TMP/Windows XP Luna" ]; then
-    rm -rf "$XP_TMP" && mkdir -p "$XP_TMP"
-    tar -xzf "$XP_TAR" -C "$XP_TMP" --strip-components=1
-fi
+# 3. B00merang Windows XP GTK + xfwm4 pixmap themes (Luna, Homestead, Metallic, Royale, Royale Dark, Zune)
+fetch_extract "https://codeload.github.com/B00merang-Project/Windows-XP/tar.gz/refs/heads/master" "b00merang-winxp.tar.gz" "extract-winxp"
 for t in "Windows XP Luna" "Windows XP Homestead" "Windows XP Metallic" "Windows XP Royale" "Windows XP Royale Dark" "Windows XP Zune"; do
-    if [ -d "$XP_TMP/$t" ]; then
-        cp -rf "$XP_TMP/$t" "$OUT_DIR/themes/$t"
+    if [ -d "$TCACHE/extract-winxp/$t" ]; then
+        cp -rf "$TCACHE/extract-winxp/$t" "$OUT_DIR/themes/$t"
     fi
 done
 
-# 3. B00merang Windows 10 Dark (GTK + Openbox-3)
-W10D_TAR="$TCACHE/b00merang-win10dark.tar.gz"
-fetch_tar "https://codeload.github.com/B00merang-Project/Windows-10-Dark/tar.gz/refs/heads/master" "$W10D_TAR"
-W10D_TMP="$TCACHE/extract-win10dark"
-if [ ! -d "$W10D_TMP/openbox-3" ]; then
-    rm -rf "$W10D_TMP" && mkdir -p "$W10D_TMP"
-    tar -xzf "$W10D_TAR" -C "$W10D_TMP" --strip-components=1
-fi
+# 4. B00merang Windows 10 Dark GTK + xfwm4
+fetch_extract "https://codeload.github.com/B00merang-Project/Windows-10-Dark/tar.gz/refs/heads/master" "b00merang-win10dark.tar.gz" "extract-win10dark"
 mkdir -p "$OUT_DIR/themes/Windows-10-Dark"
-cp -rf "$W10D_TMP/"* "$OUT_DIR/themes/Windows-10-Dark/"
+cp -rf "$TCACHE/extract-win10dark/"* "$OUT_DIR/themes/Windows-10-Dark/"
 
-# 4. Real ecosystem icons (str8do.pe favicon.ico + official MSN Gaming Zone icon from zonesetup.exe)
+# 5. Chicago95 (Win95/98/2000 GTK + xfwm4 + Icons + Cursors + Classic Wallpapers)
+fetch_extract "https://codeload.github.com/grassmunk/Chicago95/tar.gz/refs/heads/master" "chicago95.tar.gz" "extract-c95"
+cp -rf "$TCACHE/extract-c95/Theme/Chicago95" "$OUT_DIR/themes/Chicago95"
+cp -rf "$TCACHE/extract-c95/Icons/Chicago95" "$OUT_DIR/icons/Chicago95"
+cp -rf "$TCACHE/extract-c95/Cursors/Chicago95_Standard_Cursors" "$OUT_DIR/cursors/Chicago95_Standard_Cursors"
+
+# Copy classic Win95/98 tiled wallpapers (keep original PNGs for XFCE AND BMPs for Wine)
+cp -f "$TCACHE/extract-c95/Extras/Backgrounds/Wallpaper/"*.png "$OUT_DIR/wallpapers/" 2>/dev/null || true
+
+# 6. B00merang-Artwork icon packs (Windows-7, Windows-XP, Windows-10-Dark)
+fetch_extract "https://codeload.github.com/B00merang-Artwork/Windows-7/tar.gz/refs/heads/master" "art-win7.tar.gz" "extract-art-win7"
+mkdir -p "$OUT_DIR/icons/Windows-7"
+cp -rf "$TCACHE/extract-art-win7/"* "$OUT_DIR/icons/Windows-7/"
+if [ -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7.png" ]; then
+    cp -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7.png" "$OUT_DIR/pixmaps/win7-start-orb.png"
+fi
+if [ -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7classic.png" ]; then
+    cp -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7classic.png" "$OUT_DIR/pixmaps/win-classic-flag.png"
+fi
+
+fetch_extract "https://codeload.github.com/B00merang-Artwork/Windows-XP/tar.gz/refs/heads/master" "art-winxp.tar.gz" "extract-art-winxp"
+mkdir -p "$OUT_DIR/icons/Windows-XP"
+cp -rf "$TCACHE/extract-art-winxp/"* "$OUT_DIR/icons/Windows-XP/"
+
+fetch_extract "https://codeload.github.com/B00merang-Artwork/Windows-10-Dark/tar.gz/refs/heads/master" "art-win10dark.tar.gz" "extract-art-win10dark"
+mkdir -p "$OUT_DIR/icons/Windows-10-Dark"
+cp -rf "$TCACHE/extract-art-win10dark/"* "$OUT_DIR/icons/Windows-10-Dark/"
+
+# 7. Real ecosystem icons (str8do.pe favicon.ico + official MSN Gaming Zone icon from zonesetup.exe)
 if [ ! -s "$TCACHE/str8dope.ico" ]; then
     curl -fsSL --retry 2 -o "$TCACHE/str8dope.ico" "https://str8do.pe/favicon.ico" || true
 fi
@@ -196,9 +117,21 @@ if [ ! -s "$TCACHE/zonesetup.exe" ]; then
     curl -fsSL --retry 2 -o "$TCACHE/zonesetup.exe" "http://zone.com.do/zone/datafiles/client/zonesetup.exe" || true
 fi
 
-# 5. Extract standalone .ico files from ReactOS icon DLLs and zonesetup.exe for windres & shell
-python3 - "$REACTOS_DIR/iconlibs" "$TCACHE/zonesetup.exe" "$OUT_DIR/win32-icons" "$OUT_DIR/eco-icons" <<'PY'
-import os, struct, sys
+# 8. Extract real .ico resources + convert zone.ico -> zone.png + create 1x1 transparent PNG for WhiskerMenu orb
+python3 - "$REACTOS_DIR/iconlibs" "$TCACHE/zonesetup.exe" "$OUT_DIR/win32-icons" "$OUT_DIR/eco-icons" "$OUT_DIR/pixmaps" <<'PY'
+import os, struct, sys, zlib
+
+def write_png_rgba(path, w, h, rgba):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        rows.extend(rgba[y * w * 4 : (y + 1) * w * 4])
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(rows), 6)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
 
 def extract_ico_by_id(pe_path, target_id, out_ico):
     if not os.path.isfile(pe_path):
@@ -282,7 +215,66 @@ def extract_ico_by_id(pe_path, target_id, out_ico):
         f.write(hdr + bytes(dirs) + bytes(blobs))
     return True
 
-iconlibs, zonesetup, win32_out, eco_out = sys.argv[1:5]
+def ico_to_png(ico_path, png_path):
+    if not os.path.isfile(ico_path):
+        return False
+    data = open(ico_path, "rb").read()
+    if len(data) < 22:
+        return False
+    _, typ, cnt = struct.unpack_from("<HHH", data, 0)
+    if typ != 1 or cnt == 0:
+        return False
+    best = None
+    for i in range(cnt):
+        bw, bh, _, _, _, bc, sz, off = struct.unpack_from("<BBBBHHII", data, 6 + i * 16)
+        w = 256 if bw == 0 else bw
+        blob = data[off : off + sz]
+        if blob[:8] == b"\x89PNG\r\n\x1a\n":
+            open(png_path, "wb").write(blob)
+            return True
+        if best is None or w > best[0]:
+            best = (w, blob)
+    if not best:
+        return False
+    _, blob = best
+    hsz, w, dh, _, bpp = struct.unpack_from("<IiiHH", blob, 0)
+    h = abs(dh) // 2
+    rgba = bytearray(w * h * 4)
+    if bpp == 32:
+        for y in range(h):
+            sy = h - 1 - y
+            for x in range(w):
+                si = hsz + (sy * w + x) * 4
+                b, g, r, a = blob[si:si+4]
+                di = (y * w + x) * 4
+                rgba[di:di+4] = bytes((r, g, b, a))
+    elif bpp in (4, 8):
+        nc = 1 << bpp
+        pal = hsz
+        xor_off = pal + nc * 4
+        xstr = ((w * bpp + 31) // 32) * 4
+        and_off = xor_off + xstr * h
+        astr = ((w + 31) // 32) * 4
+        for y in range(h):
+            sy = h - 1 - y
+            for x in range(w):
+                ai = and_off + sy * astr + (x >> 3)
+                if ai < len(blob) and (blob[ai] & (0x80 >> (x & 7))):
+                    continue
+                if bpp == 4:
+                    bv = blob[xor_off + sy * xstr + (x >> 1)]
+                    idx = (bv >> (4 if (x & 1) == 0 else 0)) & 0xF
+                else:
+                    idx = blob[xor_off + sy * xstr + x]
+                b, g, r = blob[pal + idx*4 : pal + idx*4 + 3]
+                di = (y * w + x) * 4
+                rgba[di:di+4] = bytes((r, g, b, 255))
+    else:
+        return False
+    write_png_rgba(png_path, w, h, bytes(rgba))
+    return True
+
+iconlibs, zonesetup, win32_out, eco_out, pix_out = sys.argv[1:6]
 mapping = [
     ("ros-explorer.exe", 100, os.path.join(win32_out, "shell.ico")),
     ("ros-desk.cpl",     100, os.path.join(win32_out, "control.ico")),
@@ -295,10 +287,15 @@ ok = 0
 for dll, rid, dst in mapping:
     if extract_ico_by_id(os.path.join(iconlibs, dll), rid, dst):
         ok += 1
-if extract_ico_by_id(zonesetup, None, os.path.join(eco_out, "zone.ico")):
-    print("Extracted real MSN Gaming Zone icon from zonesetup.exe")
-print(f"Extracted {ok}/{len(mapping)} real ReactOS .ico resources for Win32 binaries")
+zone_ico = os.path.join(eco_out, "zone.ico")
+if extract_ico_by_id(zonesetup, None, zone_ico):
+    ico_to_png(zone_ico, os.path.join(pix_out, "satos-zone.png"))
+    print("Extracted real MSN Gaming Zone icon (.ico + .png) from zonesetup.exe")
+ico_to_png(os.path.join(eco_out, "str8dope.ico"), os.path.join(pix_out, "satos-str8dope.png"))
+# 1x1 transparent PNG so WhiskerMenu button displays Aero-Glass-XFCE4's real Start Orb CSS cleanly
+write_png_rgba(os.path.join(pix_out, "satos-transparent.png"), 1, 1, b"\x00\x00\x00\x00")
+print(f"Extracted {ok}/{len(mapping)} ReactOS .ico resources + XFCE pixmaps")
 PY
 
-echo "Themes & original assets ready in $OUT_DIR:"
-ls -la "$OUT_DIR/themes" "$OUT_DIR/wallpapers" "$OUT_DIR/win32-icons" "$OUT_DIR/eco-icons"
+echo "All XFCE Windows themes & icon packs ready in $OUT_DIR:"
+ls -la "$OUT_DIR/themes" "$OUT_DIR/icons" "$OUT_DIR/pixmaps"

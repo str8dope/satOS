@@ -81,18 +81,18 @@ def main():
         if not _MOD.wait_for_ssh(args.ssh_port, proc, deadline_sec=180):
             raise RuntimeError("Timed out waiting for SSH on installed satOS disk")
 
-        # Wait for X11 taskbar
+        # Wait for XFCE4 Aero panel
         mapped = False
         t0 = time.time()
         while time.time() - t0 < 120:
-            rc_m, out_m, _ = _MOD.ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --name '^satOS Taskbar$' 2>/dev/null || true")
+            rc_m, out_m, _ = _MOD.ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --class xfce4-panel 2>/dev/null || true")
             if rc_m == 0 and any(line.strip().isdigit() for line in out_m.splitlines()):
                 mapped = True
                 break
             time.sleep(3)
         if not mapped:
-            raise RuntimeError("satOS Taskbar did not map")
-        time.sleep(2)
+            raise RuntimeError("xfce4-panel did not map")
+        time.sleep(5)
 
         # 1. Check Mesa 3D (glxinfo), satos-update, satos-store, and Wayland labwc headless smoke test
         probe_script = r'''

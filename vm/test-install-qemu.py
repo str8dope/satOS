@@ -139,11 +139,11 @@ def main():
             raise RuntimeError(f"Phase 2: installed {args.arch} disk ({mode}) failed to boot to SSH")
         report["checks"]["installed_ssh_boot"] = True
 
-        # Wait for X11 taskbar mapping on installed disk
+        # Wait for XFCE4 Aero taskbar mapping on installed disk
         mapped = False
         t0 = time.time()
         while time.time() - t0 < 120:
-            rc_m, out_m, _ = _MOD.ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --name '^satOS Taskbar$' 2>/dev/null || true")
+            rc_m, out_m, _ = _MOD.ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --class xfce4-panel 2>/dev/null || true")
             if rc_m == 0 and any(line.strip().isdigit() for line in out_m.splitlines()):
                 mapped = True
                 break

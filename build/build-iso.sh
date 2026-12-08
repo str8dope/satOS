@@ -1,27 +1,34 @@
 #!/bin/bash
-# build-iso.sh: Reproducible bootable ISO builder for satOS (amd64 and i386).
+# build-iso.sh: Reproducible bootable ISO builder for satOS 0.5 (amd64 and i386).
 # Run inside satos-builder Docker container with --privileged:
-#   /src/build/build-iso.sh --arch amd64 --work /work
-#   /src/build/build-iso.sh --arch i386  --work /work
+#   /src/build/build-iso.sh --arch amd64 --work /work [--win-assets /win-assets]
+#   /src/build/build-iso.sh --arch i386  --work /work [--win-assets /win-assets]
 set -euo pipefail
 
 ARCH="amd64"
 WORK="/work"
 SRC="/src"
-VERSION="0.4.0"
-CODENAME="classic"
+WIN_ASSETS=""
+VERSION="0.5.0"
+CODENAME="aero"
 REPACK=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --arch)    ARCH="$2"; shift 2 ;;
-        --work)    WORK="$2"; shift 2 ;;
-        --src)     SRC="$2"; shift 2 ;;
-        --version) VERSION="$2"; shift 2 ;;
-        --repack)  REPACK=1; shift ;;
+        --arch)       ARCH="$2"; shift 2 ;;
+        --work)       WORK="$2"; shift 2 ;;
+        --src)        SRC="$2"; shift 2 ;;
+        --win-assets) WIN_ASSETS="$2"; shift 2 ;;
+        --version)    VERSION="$2"; shift 2 ;;
+        --repack)     REPACK=1; shift ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# Auto-detect mounted /win-assets if --win-assets was not explicitly set
+if [ -z "$WIN_ASSETS" ] && [ -d /win-assets ]; then
+    WIN_ASSETS="/win-assets"
+fi
 
 case "$ARCH" in
     amd64)
@@ -58,13 +65,13 @@ cleanup_mounts() {
 }
 trap cleanup_mounts EXIT
 
-echo "=== [1/7] Fetching ReactOS 0.4.15 userland, icons, .msstyles, fonts & sounds ==="
+echo "=== [1/7] Fetching ReactOS 0.4.15 userland, icon libs, .msstyles, fonts & sounds ==="
 bash "$SRC/build/fetch-reactos.sh" --cache "$CACHE" --out "$STAGE/reactos"
 
-echo "=== [2/7] Fetching authentic Windows themes, cursors, wallpapers & real icons ==="
+echo "=== [2/7] Fetching authentic Windows 7 Aero, Vista, XP & Win95 XFCE themes & icon packs ==="
 bash "$SRC/build/fetch-themes.sh" --cache "$CACHE" --reactos "$STAGE/reactos" --out "$STAGE/themes"
 
-echo "=== [3/7] Building satOS Win32 native userland with COMCTL32 v6 manifests & real icons ==="
+echo "=== [3/7] Building satOS Win32 companion tools with COMCTL32 v6 manifests & real icons ==="
 WIN32_BUILD="$STAGE/win32-src"
 rm -rf "$WIN32_BUILD"
 cp -a "$SRC/src/win32" "$WIN32_BUILD"
@@ -101,21 +108,19 @@ mount -t sysfs sysfs "$ROOTFS/sys"
 
 cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
 
-# Prevent daemons from starting inside chroot during package installation
 cat > "$ROOTFS/usr/sbin/policy-rc.d" <<'EOF'
 #!/bin/sh
 exit 101
 EOF
 chmod +x "$ROOTFS/usr/sbin/policy-rc.d"
 
-# Configure apt sources (Debian + WineHQ)
 cat > "$ROOTFS/etc/apt/sources.list" <<EOF
 deb http://deb.debian.org/debian $DEBIAN_SUITE main contrib non-free-firmware
 deb http://deb.debian.org/debian $DEBIAN_SUITE-updates main contrib non-free-firmware
 deb http://security.debian.org/debian-security $DEBIAN_SUITE-security main contrib non-free-firmware
 EOF
 
-echo "=== [5/7] Installing Linux kernel, Xorg/Openbox, WineHQ, audio, and apps ==="
+echo "=== [5/7] Installing Linux kernel, XFCE4 Aero desktop, picom, WineHQ, audio & apps ==="
 chroot "$ROOTFS" /bin/bash -euo pipefail -c "
 export DEBIAN_FRONTEND=noninteractive
 echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
@@ -146,6 +151,7 @@ apt-get install -y --no-install-recommends \
     iproute2 \
     iputils-ping \
     network-manager \
+    network-manager-gnome \
     openssh-server \
     parted \
     dosfstools \
@@ -165,6 +171,7 @@ apt-get install -y --no-install-recommends \
     firmware-amd-graphics \
     firmware-misc-nonfree \
     bluez \
+    blueman \
     wpasupplicant \
     iw \
     rfkill \
@@ -180,7 +187,27 @@ apt-get install -y --no-install-recommends \
     xserver-xorg-video-vesa \
     xserver-xorg-input-all \
     xinit \
-    openbox \
+    dbus-x11 \
+    xfce4-session \
+    xfwm4 \
+    xfce4-panel \
+    xfce4-whiskermenu-plugin \
+    xfdesktop4 \
+    thunar \
+    thunar-volman \
+    gvfs \
+    gvfs-backends \
+    xfce4-settings \
+    xfce4-terminal \
+    xfce4-pulseaudio-plugin \
+    xfce4-power-manager \
+    xfce4-notifyd \
+    picom \
+    gtk2-engines-murrine \
+    gtk2-engines-pixbuf \
+    librsvg2-common \
+    python3-gi \
+    gir1.2-gtk-3.0 \
     x11-utils \
     x11-xserver-utils \
     wmctrl \
@@ -192,7 +219,6 @@ apt-get install -y --no-install-recommends \
     pulseaudio-utils \
     alsa-utils \
     firefox-esr \
-    pcmanfm \
     xdg-utils \
     python3 \
     wget \
@@ -205,8 +231,7 @@ apt-get install -y --install-recommends winehq-stable
 "
 fi
 
-echo "=== [6/7] Installing satOS userland, hybrid bridge, branding, and live config ==="
-# OS identity (remove Debian's existing /etc/os-release symlink first to avoid a symlink loop)
+echo "=== [6/7] Installing satOS userland, original Windows themes/assets, XFCE4 Aero config & live setup ==="
 rm -f "$ROOTFS/etc/os-release" "$ROOTFS/usr/lib/os-release"
 sed -e "s|@SATOS_VERSION@|$VERSION|g" \
     -e "s|@SATOS_CODENAME@|$CODENAME|g" \
@@ -236,16 +261,18 @@ satOS $VERSION ($CODENAME / $ARCH) - Win32/Linux Operating System (\n \l)
 EOF
 cat > "$ROOTFS/etc/motd" <<EOF
 Welcome to satOS $VERSION ($CODENAME / $ARCH)
-Win32/Linux Operating System - https://sat.do | https://str8do.pe | http://zone.com.do
+Win32/Linux Operating System - Windows 7 Aero / XP / Classic + Wine + Linux
 Run Windows apps natively: satos-run <app.exe> (or ./app.exe via binfmt_misc)
 EOF
 
-# Payloads in /opt/satos (original ReactOS apps, icon DLLs, .msstyles, fonts, wallpapers, sounds)
+# Payloads in /opt/satos and standard Linux theme/icon/font/wallpaper directories
 mkdir -p "$ROOTFS/opt/satos/win32" "$ROOTFS/opt/satos/reactos" "$ROOTFS/opt/satos/assets" \
          "$ROOTFS/opt/satos/msstyles" "$ROOTFS/opt/satos/fonts" \
          "$ROOTFS/opt/satos/wallpapers" "$ROOTFS/opt/satos/media" \
          "$ROOTFS/usr/share/fonts/truetype/satos-win" \
-         "$ROOTFS/usr/share/themes" "$ROOTFS/usr/share/icons"
+         "$ROOTFS/usr/share/wallpapers/satos" \
+         "$ROOTFS/usr/share/themes" "$ROOTFS/usr/share/icons" "$ROOTFS/usr/share/pixmaps"
+
 cp -f "$STAGE/win32/"*.exe "$ROOTFS/opt/satos/win32/"
 cp -f "$STAGE/reactos/"*.exe "$STAGE/reactos/"*.dll "$ROOTFS/opt/satos/reactos/" 2>/dev/null || true
 cp -f "$STAGE/reactos/iconlibs/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || true
@@ -255,24 +282,45 @@ cp -rf "$STAGE/reactos/themes/"* "$ROOTFS/opt/satos/msstyles/" 2>/dev/null || tr
 cp -f "$STAGE/reactos/fonts/"*.ttf "$ROOTFS/opt/satos/fonts/" 2>/dev/null || true
 cp -f "$STAGE/reactos/fonts/"*.ttf "$ROOTFS/usr/share/fonts/truetype/satos-win/" 2>/dev/null || true
 cp -f "$STAGE/reactos/wallpapers/"*.bmp "$ROOTFS/opt/satos/wallpapers/" 2>/dev/null || true
-cp -f "$STAGE/themes/wallpapers/"*.bmp "$ROOTFS/opt/satos/wallpapers/" 2>/dev/null || true
+cp -f "$STAGE/reactos/wallpapers/"*.bmp "$ROOTFS/usr/share/wallpapers/satos/" 2>/dev/null || true
+cp -f "$STAGE/themes/wallpapers/"* "$ROOTFS/usr/share/wallpapers/satos/" 2>/dev/null || true
 cp -f "$STAGE/reactos/media/"*.wav "$ROOTFS/opt/satos/media/" 2>/dev/null || true
+cp -f "$STAGE/themes/pixmaps/"* "$ROOTFS/usr/share/pixmaps/" 2>/dev/null || true
 
-# Authentic open-source Windows GTK/Openbox themes, icons, and cursors
+# Authentic open-source Windows 7 Aero, Vista, XP, Win95 & Win10 XFCE themes & icon packs
 cp -rf "$STAGE/themes/themes/"* "$ROOTFS/usr/share/themes/" 2>/dev/null || true
 cp -rf "$STAGE/themes/icons/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
 cp -rf "$STAGE/themes/cursors/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
-python3 "$SRC/build/install-openbox-themes.py" \
-    --themes-dir "$ROOTFS/usr/share/themes" \
-    --xbm-src "$ROOTFS/usr/share/themes/Chicago95/openbox-3"
 
-# Bridge, launchers, theme manager, session scripts, installer
+# Optional genuine local Windows assets (--win-assets /win-assets, never stored in git)
+if [ -n "$WIN_ASSETS" ] && [ -d "$WIN_ASSETS" ]; then
+    echo "Importing genuine local Windows assets from $WIN_ASSETS ..."
+    if [ -d "$WIN_ASSETS/fonts" ]; then
+        cp -f "$WIN_ASSETS/fonts/"*.ttf "$ROOTFS/opt/satos/fonts/" 2>/dev/null || true
+        cp -f "$WIN_ASSETS/fonts/"*.ttf "$ROOTFS/usr/share/fonts/truetype/satos-win/" 2>/dev/null || true
+    fi
+    if [ -d "$WIN_ASSETS/wallpapers" ]; then
+        cp -f "$WIN_ASSETS/wallpapers/"* "$ROOTFS/usr/share/wallpapers/satos/" 2>/dev/null || true
+    fi
+    if [ -d "$WIN_ASSETS/media" ]; then
+        cp -f "$WIN_ASSETS/media/"*.wav "$ROOTFS/opt/satos/media/" 2>/dev/null || true
+    fi
+    if [ -d "$WIN_ASSETS/cursors" ]; then
+        cp -rf "$WIN_ASSETS/cursors/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
+    fi
+    if [ -d "$WIN_ASSETS/msstyles" ]; then
+        cp -rf "$WIN_ASSETS/msstyles/"* "$ROOTFS/opt/satos/msstyles/" 2>/dev/null || true
+    fi
+fi
+
+# Bridge, theme engine, Personalization GUI, launchers, session scripts, installer
 mkdir -p "$ROOTFS/usr/local/lib/satos" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/local/sbin"
 install -m 0755 "$SRC/src/bridge/satos-bridge.py"        "$ROOTFS/usr/local/lib/satos/satos-bridge.py"
 install -m 0755 "$SRC/src/bridge/satos-run"              "$ROOTFS/usr/local/bin/satos-run"
 install -m 0755 "$SRC/src/bridge/satos-eco"              "$ROOTFS/usr/local/bin/satos-eco"
 install -m 0755 "$SRC/src/bridge/satos-store"            "$ROOTFS/usr/local/bin/satos-store"
 install -m 0755 "$SRC/src/bridge/satos-theme"            "$ROOTFS/usr/local/bin/satos-theme"
+install -m 0755 "$SRC/src/bridge/satos-theme-gui"        "$ROOTFS/usr/local/bin/satos-theme-gui"
 install -m 0755 "$SRC/src/bridge/satos-update"           "$ROOTFS/usr/local/bin/satos-update"
 install -m 0755 "$SRC/src/bridge/satos-zone-launcher"    "$ROOTFS/usr/local/bin/satos-zone-launcher"
 install -m 0755 "$SRC/src/session/satos-wine-init"       "$ROOTFS/usr/local/bin/satos-wine-init"
@@ -281,14 +329,19 @@ install -m 0755 "$SRC/src/session/satos-wayland-session" "$ROOTFS/usr/local/bin/
 install -m 0755 "$SRC/src/installer/satos-install"       "$ROOTFS/usr/local/sbin/satos-install"
 ln -sf /usr/local/bin/satos-run "$ROOTFS/usr/local/bin/winexec"
 
-# Openbox + Labwc + XDG + binfmt_misc configs
-mkdir -p "$ROOTFS/etc/satos/labwc" "$ROOTFS/usr/share/applications" "$ROOTFS/usr/lib/binfmt.d"
-install -m 0644 "$SRC/src/session/openbox-rc.xml"        "$ROOTFS/etc/satos/openbox-rc.xml"
-install -m 0644 "$SRC/src/session/labwc-rc.xml"          "$ROOTFS/etc/satos/labwc/rc.xml"
-install -m 0644 "$SRC/src/session/satos-zone.desktop"    "$ROOTFS/usr/share/applications/satos-zone.desktop"
-install -m 0644 "$SRC/src/session/satos-win32.conf"      "$ROOTFS/usr/lib/binfmt.d/satos-win32.conf"
+# XFCE4 Aero Glass default profile, picom, Labwc, binfmt_misc & .desktop entries
+mkdir -p "$ROOTFS/etc/satos/xfce4" "$ROOTFS/etc/satos/labwc" "$ROOTFS/usr/share/applications" "$ROOTFS/usr/lib/binfmt.d"
+install -m 0644 "$SRC/src/session/xfce4/xfce4-panel.xml"   "$ROOTFS/etc/satos/xfce4/xfce4-panel.xml"
+install -m 0644 "$SRC/src/session/xfce4/whiskermenu-1.rc"  "$ROOTFS/etc/satos/xfce4/whiskermenu-1.rc"
+install -m 0644 "$SRC/src/session/xfce4/xfwm4.xml"         "$ROOTFS/etc/satos/xfce4/xfwm4.xml"
+install -m 0644 "$SRC/src/session/xfce4/xsettings.xml"     "$ROOTFS/etc/satos/xfce4/xsettings.xml"
+install -m 0644 "$SRC/src/session/xfce4/xfce4-desktop.xml" "$ROOTFS/etc/satos/xfce4/xfce4-desktop.xml"
+install -m 0644 "$SRC/src/session/picom-aero.conf"         "$ROOTFS/etc/satos/picom-aero.conf"
+install -m 0644 "$SRC/src/session/labwc-rc.xml"            "$ROOTFS/etc/satos/labwc/rc.xml"
+install -m 0644 "$SRC/src/session/satos-win32.conf"        "$ROOTFS/usr/lib/binfmt.d/satos-win32.conf"
+bash "$SRC/src/session/install-desktop-entries.sh" "$ROOTFS/usr/share/applications"
 
-# Create live user, autologin on tty1, SSH access, and pre-warm Wine prefix
+# Create live user, autologin on tty1, SSH access, rebuild icon/font caches, and pre-warm Wine
 chroot "$ROOTFS" /bin/bash -euo pipefail -c '
 if ! id -u satos >/dev/null 2>&1; then
     useradd -m -s /bin/bash -G sudo,audio,video,netdev,plugdev satos
@@ -325,19 +378,16 @@ SEOF
 systemctl enable ssh NetworkManager systemd-binfmt bluetooth || true
 plymouth-set-default-theme text || true
 
-# Pre-initialize /home/satos/.wine directly in squashfs so live-boot uses
-# overlayfs copy-on-write (~0 MB RAM) instead of duplicating 1+ GB of DLLs into tmpfs.
+# Rebuild font and GTK icon caches for Segoe UI / Tahoma and Windows-7 / Windows-XP / Chicago95 icons
 fc-cache -f >/dev/null 2>&1 || true
-rm -f /home/satos/.wine/.satos-v04-applied
-cp -f /opt/satos/win32/*.exe /home/satos/.wine/drive_c/satOS/ 2>/dev/null || true
-cp -f /opt/satos/win32/linux.exe /home/satos/.wine/drive_c/windows/system32/linux.exe 2>/dev/null || true
-cp -rf /opt/satos/assets/* /home/satos/.wine/drive_c/satOS/assets/ 2>/dev/null || true
-cp -rf /opt/satos/msstyles/* /home/satos/.wine/drive_c/windows/Resources/Themes/ 2>/dev/null || true
-cp -f /opt/satos/fonts/*.ttf /home/satos/.wine/drive_c/windows/Fonts/ 2>/dev/null || true
-cp -f /opt/satos/wallpapers/*.bmp /home/satos/.wine/drive_c/windows/Web/Wallpaper/ 2>/dev/null || true
-cp -f /opt/satos/media/*.wav /home/satos/.wine/drive_c/windows/Media/ 2>/dev/null || true
+for ic in /usr/share/icons/Windows-7 /usr/share/icons/Windows-XP /usr/share/icons/Chicago95 /usr/share/icons/Windows-10-Dark; do
+    [ -d "$ic" ] && gtk-update-icon-cache -f -t "$ic" >/dev/null 2>&1 || true
+done
+
+# Pre-initialize /home/satos/.wine directly in squashfs for overlayfs CoW (~0 MB RAM)
+rm -f /home/satos/.wine/.satos-v05-applied
 su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/home/satos/.wine /usr/local/bin/satos-wine-init" || true
-chown -R satos:satos /home/satos/.wine /home/satos/.config /home/satos/.icons /home/satos/.gtkrc-2.0 /home/satos/.Xresources 2>/dev/null || true
+chown -R satos:satos /home/satos/.wine /home/satos/.config /home/satos/.icons /home/satos/.Xresources 2>/dev/null || true
 
 update-initramfs -u -k all
 apt-get clean

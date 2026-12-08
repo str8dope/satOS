@@ -1,7 +1,7 @@
 #!/bin/bash
 # satos-wine-init: Initialize or refresh the user's satOS Wine prefix with
-# authentic ReactOS icon DLLs, .msstyles themes, TrueType fonts, wallpapers,
-# system sounds, Chicago95 cursors/GTK defaults, and Windows 98 Classic theme.
+# authentic Windows & ReactOS fonts, .msstyles themes, icon libs, wallpapers,
+# sounds, and Windows 7 Aero default visual style.
 set -euo pipefail
 
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
@@ -21,8 +21,7 @@ if [ ! -f "$WINEPREFIX/system.reg" ]; then
     wineserver -w || true
 fi
 
-# Ensure C:\satOS and C:\windows authentic assets are synced
-if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-shell.exe" ] || [ ! -f "$WINEPREFIX/drive_c/satOS/assets/ros-shell32.dll" ]; then
+if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-setup.exe" ] || [ ! -f "$WINEPREFIX/drive_c/satOS/assets/ros-shell32.dll" ]; then
     mkdir -p \
         "$WINEPREFIX/drive_c/satOS/assets" \
         "$WINEPREFIX/drive_c/satOS/reactos" \
@@ -32,30 +31,14 @@ if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-shell.exe" ] || [ ! -f "$WINEPREFIX/d
         "$WINEPREFIX/drive_c/windows/Web/Wallpaper" \
         "$WINEPREFIX/drive_c/windows/Media"
 
-    if [ -d "$SATOS_BIN_SRC" ]; then
-        cp -f "$SATOS_BIN_SRC"/*.exe "$WINEPREFIX/drive_c/satOS/" 2>/dev/null || true
-        if [ -f "$SATOS_BIN_SRC/linux.exe" ]; then
-            cp -f "$SATOS_BIN_SRC/linux.exe" "$WINEPREFIX/drive_c/windows/system32/linux.exe"
-        fi
-    fi
-    if [ -d "$ASSETS_SRC" ]; then
-        cp -rf "$ASSETS_SRC"/* "$WINEPREFIX/drive_c/satOS/assets/" 2>/dev/null || true
-    fi
-    if [ -d "$REACTOS_SRC" ]; then
-        cp -f "$REACTOS_SRC"/* "$WINEPREFIX/drive_c/satOS/reactos/" 2>/dev/null || true
-    fi
-    if [ -d "$THEMES_SRC" ]; then
-        cp -rf "$THEMES_SRC"/* "$WINEPREFIX/drive_c/windows/Resources/Themes/" 2>/dev/null || true
-    fi
-    if [ -d "$FONTS_SRC" ]; then
-        cp -f "$FONTS_SRC"/*.ttf "$WINEPREFIX/drive_c/windows/Fonts/" 2>/dev/null || true
-    fi
-    if [ -d "$WALL_SRC" ]; then
-        cp -f "$WALL_SRC"/*.bmp "$WINEPREFIX/drive_c/windows/Web/Wallpaper/" 2>/dev/null || true
-    fi
-    if [ -d "$MEDIA_SRC" ]; then
-        cp -f "$MEDIA_SRC"/*.wav "$WINEPREFIX/drive_c/windows/Media/" 2>/dev/null || true
-    fi
+    [ -d "$SATOS_BIN_SRC" ] && cp -f "$SATOS_BIN_SRC"/*.exe "$WINEPREFIX/drive_c/satOS/" 2>/dev/null || true
+    [ -f "$SATOS_BIN_SRC/linux.exe" ] && cp -f "$SATOS_BIN_SRC/linux.exe" "$WINEPREFIX/drive_c/windows/system32/linux.exe"
+    [ -d "$ASSETS_SRC" ] && cp -rf "$ASSETS_SRC"/* "$WINEPREFIX/drive_c/satOS/assets/" 2>/dev/null || true
+    [ -d "$REACTOS_SRC" ] && cp -f "$REACTOS_SRC"/* "$WINEPREFIX/drive_c/satOS/reactos/" 2>/dev/null || true
+    [ -d "$THEMES_SRC" ] && cp -rf "$THEMES_SRC"/* "$WINEPREFIX/drive_c/windows/Resources/Themes/" 2>/dev/null || true
+    [ -d "$FONTS_SRC" ] && cp -f "$FONTS_SRC"/*.ttf "$WINEPREFIX/drive_c/windows/Fonts/" 2>/dev/null || true
+    [ -d "$WALL_SRC" ] && cp -f "$WALL_SRC"/* "$WINEPREFIX/drive_c/windows/Web/Wallpaper/" 2>/dev/null || true
+    [ -d "$MEDIA_SRC" ] && cp -f "$MEDIA_SRC"/*.wav "$WINEPREFIX/drive_c/windows/Media/" 2>/dev/null || true
 fi
 
 # Shared Linux <-> Win32 user directories
@@ -69,8 +52,7 @@ for sub in Desktop Documents Downloads Music Pictures Videos; do
     fi
 done
 
-# Apply default satOS 0.4 Windows 98 Classic theme + Tahoma font metrics + zone: handler
-if [ ! -f "$WINEPREFIX/.satos-v04-applied" ]; then
+if [ ! -f "$WINEPREFIX/.satos-v05-applied" ]; then
     REG_FILE="/tmp/satos-init-$$.reg"
     cat > "$REG_FILE" <<'EOF'
 Windows Registry Editor Version 5.00
@@ -81,12 +63,12 @@ Windows Registry Editor Version 5.00
 "GrabFullscreen"="N"
 
 [HKEY_CURRENT_USER\Software\satOS]
-"Version"="0.4.0"
-"Codename"="Classic"
+"Version"="0.5.0"
+"Codename"="Aero"
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes]
 "MS Shell Dlg"="Tahoma"
-"MS Shell Dlg 2"="Tahoma"
+"MS Shell Dlg 2"="Segoe UI"
 "Helv"="MS Sans Serif"
 "Tms Rmn"="Times New Roman"
 
@@ -99,15 +81,13 @@ Windows Registry Editor Version 5.00
 EOF
     wine regedit /S "$REG_FILE" >/dev/null 2>&1 || true
     rm -f "$REG_FILE"
-
     if [ -x /usr/local/bin/satos-theme ]; then
-        /usr/local/bin/satos-theme apply win98 --no-restart >/dev/null 2>&1 || true
+        /usr/local/bin/satos-theme apply win7-aero --no-restart >/dev/null 2>&1 || true
     fi
     wineserver -w || true
-    touch "$WINEPREFIX/.satos-v04-applied"
+    touch "$WINEPREFIX/.satos-v05-applied"
 fi
 
-# Register XDG handler for zone: links
 if command -v xdg-mime >/dev/null 2>&1; then
     xdg-mime default satos-zone.desktop x-scheme-handler/zone >/dev/null 2>&1 || true
 fi
