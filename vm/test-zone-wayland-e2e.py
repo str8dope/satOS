@@ -98,7 +98,7 @@ def main():
         probe_script = r'''
 set -e
 echo "===GLXINFO==="
-DISPLAY=:0 glxinfo -B 2>&1 | head -n 20 || true
+DISPLAY=:0 glxinfo -B 2>&1 | head -n 45 || true
 echo "===UPDATE_CHECK==="
 /usr/local/bin/satos-update --check
 echo "===STORE_COUNT==="
