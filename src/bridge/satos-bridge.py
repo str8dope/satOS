@@ -304,8 +304,12 @@ def get_battery_state(power_dir="/sys/class/power_supply"):
         if not os.path.isfile(cap_f):
             continue
         try:
-            pct = int(open(cap_f, "r", encoding="utf-8").read().strip())
-            st = open(st_f, "r", encoding="utf-8").read().strip().lower() if os.path.isfile(st_f) else ""
+            with open(cap_f, "r", encoding="utf-8") as cf:
+                pct = int(cf.read().strip())
+            st = ""
+            if os.path.isfile(st_f):
+                with open(st_f, "r", encoding="utf-8") as sf:
+                    st = sf.read().strip().lower()
             return max(0, min(100, pct)), 1 if st == "charging" else 0
         except (OSError, ValueError):
             continue
