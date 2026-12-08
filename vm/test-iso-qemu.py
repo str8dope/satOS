@@ -282,8 +282,8 @@ DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK" wine "C:\\windows\\s
         report["checks"]["start_menu_opened"] = start_visible
         shot_sm = capture_shot(qmp_sock, args.out, "02-win7-aero-startmenu")
         report["checks"]["startmenu_screenshot"] = shot_sm
-        # Dismiss Start Menu
-        ssh_run(args.ssh_port, "DISPLAY=:0 xdotool key Escape; sleep 0.5")
+        # Dismiss Start Menu and move cursor off Start Orb so hover tooltips do not overlap
+        ssh_run(args.ssh_port, "DISPLAY=:0 xdotool key Escape; DISPLAY=:0 xdotool mousemove 512 384; sleep 0.5")
 
         # Interactive UI check 2: Launch ReactOS Paint + Thunar (Explorer) + Control Panel + Personalization
         launch_script = r'''

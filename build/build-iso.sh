@@ -291,6 +291,7 @@ cp -f "$STAGE/themes/pixmaps/"* "$ROOTFS/usr/share/pixmaps/" 2>/dev/null || true
 cp -rf "$STAGE/themes/themes/"* "$ROOTFS/usr/share/themes/" 2>/dev/null || true
 cp -rf "$STAGE/themes/icons/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
 cp -rf "$STAGE/themes/cursors/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
+python3 "$SRC/build/fix-win7-xfwm4.py" "$ROOTFS/usr/share/themes/Windows-7/xfwm4"
 
 # Optional genuine local Windows assets (--win-assets /win-assets, never stored in git)
 if [ -n "$WIN_ASSETS" ] && [ -d "$WIN_ASSETS" ]; then
@@ -377,31 +378,6 @@ PasswordAuthentication yes
 SEOF
 systemctl enable ssh NetworkManager systemd-binfmt bluetooth || true
 plymouth-set-default-theme text || true
-
-# Authentic Windows 7 Aero titlebar text (crisp black with soft white Aero glow on sky-blue glass)
-if [ -f /usr/share/themes/Windows-7/xfwm4/themerc ]; then
-    cat > /usr/share/themes/Windows-7/xfwm4/themerc <<W7T
-active_text_color=#000000
-inactive_text_color=#2b3440
-active_text_shadow_color=#ffffff
-inactive_text_shadow_color=#ffffff
-title_shadow_active=true
-title_shadow_inactive=true
-button_offset=1
-button_spacing=0
-show_app_icon=true
-full_width_title=true
-maximized_offset=3
-title_horizontal_offset=4
-title_vertical_offset_active=0
-title_vertical_offset_inactive=0
-shadow_delta_height=0
-shadow_delta_width=0
-shadow_delta_x=0
-shadow_delta_y=0
-shadow_opacity=30
-W7T
-fi
 
 # Suppress noisy nm-applet "Connection Established" popup on boot
 if [ -d /usr/share/glib-2.0/schemas ]; then

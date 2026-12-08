@@ -39,7 +39,7 @@
       <property name="category-icon-size" type="int" value="1"/>
       <property name="position-search-alternate" type="bool" value="true"/>
       <property name="position-commands-alternate" type="bool" value="true"/>
-      <property name="position-categories-alternate" type="bool" value="true"/>
+      <property name="position-categories-alternate" type="bool" value="false"/>
       <property name="position-profile-alternate" type="bool" value="false"/>
       <property name="menu-width" type="int" value="440"/>
       <property name="menu-height" type="int" value="500"/>

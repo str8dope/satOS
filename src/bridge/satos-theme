@@ -75,15 +75,17 @@ def _pick_font(preferred):
 
 
 AERO_WHISKER_CSS = (
-    "#whiskermenu-window { background-color: rgba(20, 44, 74, 0.90); color: #FFFFFF; "
+    "#whiskermenu-window { background-color: rgba(20, 44, 74, 0.92); color: #FFFFFF; "
     "border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 7px 7px 0 0; }\n"
-    "#whiskermenu-window scrolledwindow { background-color: #FFFFFF; border: 1px solid rgba(15, 35, 60, 0.65); border-radius: 3px; }\n"
+    "#whiskermenu-window scrolledwindow { background-color: transparent; border: none; }\n"
     "#whiskermenu-window treeview, #whiskermenu-window iconview { background-color: #FFFFFF; color: #111111; }\n"
     "#whiskermenu-window treeview:hover, #whiskermenu-window iconview:hover { background-color: #E5F3FF; color: #000000; }\n"
     "#whiskermenu-window treeview:selected, #whiskermenu-window iconview:selected { background-color: #CBE5FB; color: #000000; }\n"
     "#whiskermenu-window entry { background-color: #FFFFFF; color: #111111; border: 1px solid #7DA2CE; border-radius: 3px; padding: 3px 6px; }\n"
-    "#whiskermenu-window button { color: #FFFFFF; background-color: transparent; background-image: none; border: 1px solid transparent; border-radius: 3px; padding: 3px 6px; }\n"
-    "#whiskermenu-window button:hover, #whiskermenu-window button:checked { background-color: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.35); color: #FFFFFF; }\n"
+    "#whiskermenu-window button, #whiskermenu-window radiobutton { color: #FFFFFF; background-color: transparent; background-image: none; border: 1px solid transparent; border-radius: 3px; padding: 3px 8px; }\n"
+    "#whiskermenu-window button:hover, #whiskermenu-window button:checked, #whiskermenu-window radiobutton:hover, #whiskermenu-window radiobutton:checked { background-color: rgba(255, 255, 255, 0.20); border: 1px solid rgba(255, 255, 255, 0.35); color: #FFFFFF; }\n"
+    "#whiskermenu-window label { color: #FFFFFF; }\n"
+    "#whiskermenu-window treeview label, #whiskermenu-window iconview label { color: #111111; }\n"
 )
 
 # Per-era panel & Start Menu CSS overrides (layered cleanly on top of the active GTK3 Windows theme).
@@ -749,8 +751,10 @@ def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wi
     with open(os.path.expanduser("~/.Xresources"), "w", encoding="utf-8") as f:
         f.write(f"Xcursor.theme: {cursor}\nXcursor.size: 24\n")
 
-    # 3. Apply live XFCE4 settings (xsettings, xfwm4, panel, WhiskerMenu, desktop wallpaper, picom)
+    # 3. Apply live XFCE4 settings (toggle picom FIRST so xfwm4 re-frame repaints Wine cleanly!)
     if (not skip_wine or xfce_only) and os.environ.get("DISPLAY"):
+        _toggle_picom(theme["picom"])
+
         _xfconf_set("xsettings", "/Net/ThemeName", "string", theme["gtk"])
         _xfconf_set("xsettings", "/Net/IconThemeName", "string", theme["icons"])
         _xfconf_set("xsettings", "/Gtk/CursorThemeName", "string", cursor)
@@ -766,7 +770,6 @@ def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wi
         _xfconf_set("xfce4-panel", "/plugins/plugin-5/show-labels", "bool", "false" if theme["superbar"] else "true")
         _update_whisker_rc(theme["start_icon"], theme["start_label"])
         _set_xfce_wallpaper(wp, theme["bg_hex"], bg_style)
-        _toggle_picom(theme["picom"])
 
         if restart_shell and shutil.which("xfce4-panel"):
             subprocess.Popen(["xfce4-panel", "-r"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
