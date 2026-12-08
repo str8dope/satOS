@@ -333,8 +333,13 @@ print(s.recv(16384).decode().strip())
             ("win98",      "07-theme-win98"),
             ("win10-dark", "08-theme-win10-dark"),
         ]:
-            sw_cmd = f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; sleep 3.5"
-            rc_t, out_t, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=40)
+            sw_cmd = (
+                f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; "
+                "for i in 1 2 3 4 5 6 7 8; do "
+                "DISPLAY=:0 xdotool search --onlyvisible --class xfce4-panel >/dev/null 2>&1 && break; "
+                "sleep 0.5; done; sleep 2.5"
+            )
+            rc_t, out_t, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=45)
             assert rc_t == 0, f"Theme switch to {t_id} failed rc={rc_t}: {out_t} {err_t}"
             tshot = capture_shot(qmp_sock, args.out, s_name)
             report["checks"][f"theme_{t_id}_shot"] = tshot

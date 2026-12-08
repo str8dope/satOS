@@ -378,6 +378,31 @@ SEOF
 systemctl enable ssh NetworkManager systemd-binfmt bluetooth || true
 plymouth-set-default-theme text || true
 
+# Authentic Windows 7 Aero titlebar text (crisp black with soft white Aero glow on sky-blue glass)
+if [ -f /usr/share/themes/Windows-7/xfwm4/themerc ]; then
+    cat > /usr/share/themes/Windows-7/xfwm4/themerc <<W7T
+active_text_color=#000000
+inactive_text_color=#2b3440
+active_text_shadow_color=#ffffff
+inactive_text_shadow_color=#ffffff
+title_shadow_active=true
+title_shadow_inactive=true
+button_offset=1
+button_spacing=0
+show_app_icon=true
+full_width_title=true
+maximized_offset=3
+title_horizontal_offset=4
+title_vertical_offset_active=0
+title_vertical_offset_inactive=0
+shadow_delta_height=0
+shadow_delta_width=0
+shadow_delta_x=0
+shadow_delta_y=0
+shadow_opacity=30
+W7T
+fi
+
 # Suppress noisy nm-applet "Connection Established" popup on boot
 if [ -d /usr/share/glib-2.0/schemas ]; then
     cat > /usr/share/glib-2.0/schemas/99-satos.gschema.override <<GSOF
@@ -385,7 +410,9 @@ if [ -d /usr/share/glib-2.0/schemas ]; then
 disable-connected-notifications=true
 disable-disconnected-notifications=true
 GSOF
-    glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
+    for gcs in /usr/bin/glib-compile-schemas /usr/lib/*/glib-2.0/glib-compile-schemas; do
+        [ -x "$gcs" ] && "$gcs" /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
+    done
 fi
 
 # Rebuild font and GTK icon caches for Segoe UI / Tahoma and Windows-7 / Windows-XP / Chicago95 icons
