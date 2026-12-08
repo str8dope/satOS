@@ -9,18 +9,20 @@ ARCH="amd64"
 WORK="/work"
 SRC="/src"
 WIN_ASSETS=""
-VERSION="0.5.0"
+VERSION="0.5.1"
 CODENAME="aero"
 REPACK=0
+FAST_COMPRESS=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --arch)       ARCH="$2"; shift 2 ;;
-        --work)       WORK="$2"; shift 2 ;;
-        --src)        SRC="$2"; shift 2 ;;
-        --win-assets) WIN_ASSETS="$2"; shift 2 ;;
-        --version)    VERSION="$2"; shift 2 ;;
-        --repack)     REPACK=1; shift ;;
+        --arch)          ARCH="$2"; shift 2 ;;
+        --work)          WORK="$2"; shift 2 ;;
+        --src)           SRC="$2"; shift 2 ;;
+        --win-assets)    WIN_ASSETS="$2"; shift 2 ;;
+        --version)       VERSION="$2"; shift 2 ;;
+        --repack)        REPACK=1; shift ;;
+        --fast-compress) FAST_COMPRESS=1; shift ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -34,12 +36,14 @@ case "$ARCH" in
     amd64)
         DEBIAN_SUITE="trixie"
         KERNEL_PKG="linux-image-amd64"
-        EXTRA_ARCH_PKGS="grub-efi-amd64-bin labwc libgl1-mesa-dri:i386 mesa-vulkan-drivers:i386"
+        EXTRA_ARCH_PKGS="grub-efi-amd64-bin labwc"
+        GNUTLS_PKG="libgnutls30t64"
         ;;
     i386)
         DEBIAN_SUITE="bookworm"
         KERNEL_PKG="linux-image-686-pae"
         EXTRA_ARCH_PKGS=""
+        GNUTLS_PKG="libgnutls30"
         ;;
     *)
         echo "Unsupported --arch '$ARCH' (expected amd64 or i386)" >&2
@@ -120,7 +124,20 @@ deb http://deb.debian.org/debian $DEBIAN_SUITE-updates main contrib non-free-fir
 deb http://security.debian.org/debian-security $DEBIAN_SUITE-security main contrib non-free-firmware
 EOF
 
-echo "=== [5/7] Installing Linux kernel, XFCE4 Aero desktop, picom, WineHQ, audio & apps ==="
+echo "=== [5/7] Installing slim retro Linux kernel, XFCE4 Aero desktop, picom, WineHQ 11.0 (WoW64), audio & apps ==="
+mkdir -p "$ROOTFS/etc/dpkg/dpkg.cfg.d"
+cat > "$ROOTFS/etc/dpkg/dpkg.cfg.d/01-satos-nodoc" <<'DEOF'
+path-exclude=/usr/share/doc/*
+path-include=/usr/share/doc/*/copyright
+path-exclude=/usr/share/man/*
+path-exclude=/usr/share/info/*
+path-exclude=/usr/share/groff/*
+path-exclude=/usr/share/lintian/*
+path-exclude=/usr/share/locale/*
+path-include=/usr/share/locale/en*
+path-include=/usr/share/locale/locale.alias
+DEOF
+
 chroot "$ROOTFS" /bin/bash -euo pipefail -c "
 export DEBIAN_FRONTEND=noninteractive
 echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
@@ -135,10 +152,6 @@ Suites: $DEBIAN_SUITE
 Components: main
 Signed-By: /etc/apt/keyrings/winehq-archive.key
 WEOF
-
-if [ '$ARCH' = 'amd64' ]; then
-    dpkg --add-architecture i386
-fi
 
 apt-get update
 apt-get install -y --no-install-recommends \
@@ -163,25 +176,15 @@ apt-get install -y --no-install-recommends \
     grub-pc-bin \
     $EXTRA_ARCH_PKGS \
     libgl1-mesa-dri \
-    mesa-vulkan-drivers \
     mesa-utils \
     firmware-linux-free \
-    firmware-iwlwifi \
     firmware-realtek \
-    firmware-amd-graphics \
-    firmware-misc-nonfree \
-    bluez \
-    blueman \
     wpasupplicant \
     iw \
     rfkill \
     acpi \
-    zstd \
-    plymouth \
-    plymouth-themes \
-    winetricks \
     cabextract \
-    mpv \
+    mpg123 \
     xorg \
     xserver-xorg-video-fbdev \
     xserver-xorg-video-vesa \
@@ -196,7 +199,6 @@ apt-get install -y --no-install-recommends \
     thunar \
     thunar-volman \
     gvfs \
-    gvfs-backends \
     xfce4-settings \
     xfce4-terminal \
     xfce4-pulseaudio-plugin \
@@ -225,10 +227,54 @@ apt-get install -y --no-install-recommends \
     file \
     nano \
     less \
-    procps
+    procps \
+    libfreetype6 \
+    libfontconfig1 \
+    libgl1 \
+    $GNUTLS_PKG \
+    libxcursor1 \
+    libxcomposite1 \
+    libxrandr2 \
+    libxrender1 \
+    libxi6 \
+    libxinerama1 \
+    libxfixes3 \
+    libxxf86vm1
 
-apt-get install -y --install-recommends winehq-stable
+if [ '$ARCH' = 'amd64' ]; then
+    # Pure 64-bit Wine 11.0 WoW64: install wine-stable-amd64 + extract only i386-windows PE DLLs (zero 32-bit Linux libs!)
+    apt-get install -y --no-install-recommends wine-stable-amd64
+    mkdir -p /tmp/winedebs
+    dpkg --add-architecture i386
+    apt-get update
+    (cd /tmp/winedebs && apt-get download winehq-stable wine-stable wine-stable-i386:i386)
+    dpkg-deb -x /tmp/winedebs/wine-stable_*_amd64.deb /
+    dpkg-deb -x /tmp/winedebs/winehq-stable_*_amd64.deb /
+    dpkg-deb --fsys-tarfile /tmp/winedebs/wine-stable-i386_*_i386.deb | tar -xf - -C / ./opt/wine-stable/lib/wine/i386-windows
+    rm -rf /tmp/winedebs
+    dpkg --remove-architecture i386
+    apt-get update
+else
+    apt-get install -y --no-install-recommends winehq-stable
+fi
 "
+
+# Strip DWARF .debug_* symbols from WineHQ PE DLLs/EXEs (~75% Wine shrinkage, zero runtime loss!)
+echo "Stripping WineHQ PE debug symbols & dev tools ..."
+du -sh "$ROOTFS/opt/wine-stable" || true
+rm -rf "$ROOTFS/opt/wine-stable/include" "$ROOTFS/opt/wine-stable/share/man" \
+       "$ROOTFS/opt/wine-stable/lib/wine/i386-windows/winedbg.exe" \
+       "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows/winedbg.exe"
+for tool in widl winebuild winedump winegcc wineg++ winecpp winemaker wmc wrc function_grep.pl; do
+    rm -f "$ROOTFS/opt/wine-stable/bin/$tool" "$ROOTFS/usr/bin/$tool"
+done
+if [ -d "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows" ] && command -v x86_64-w64-mingw32-strip >/dev/null 2>&1; then
+    find "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows" -type f -print0 | xargs -0 -r -n 32 -P 6 x86_64-w64-mingw32-strip --strip-debug 2>/dev/null || true
+fi
+if [ -d "$ROOTFS/opt/wine-stable/lib/wine/i386-windows" ] && command -v i686-w64-mingw32-strip >/dev/null 2>&1; then
+    find "$ROOTFS/opt/wine-stable/lib/wine/i386-windows" -type f -print0 | xargs -0 -r -n 32 -P 6 i686-w64-mingw32-strip --strip-debug 2>/dev/null || true
+fi
+du -sh "$ROOTFS/opt/wine-stable" || true
 fi
 
 echo "=== [6/7] Installing satOS userland, original Windows themes/assets, XFCE4 Aero config & live setup ==="
@@ -245,7 +291,7 @@ cat > "$ROOTFS/etc/default/grub" <<'GEOF'
 GRUB_DEFAULT=0
 GRUB_TIMEOUT=3
 GRUB_DISTRIBUTOR="satOS"
-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash console=tty0 console=ttyS0,115200n8"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet console=tty0 console=ttyS0,115200n8"
 GRUB_CMDLINE_LINUX=""
 GRUB_BACKGROUND="/boot/grub/satos-grub-bg.png"
 GEOF
@@ -265,13 +311,15 @@ Win32/Linux Operating System - Windows 7 Aero / XP / Classic + Wine + Linux
 Run Windows apps natively: satos-run <app.exe> (or ./app.exe via binfmt_misc)
 EOF
 
-# Payloads in /opt/satos and standard Linux theme/icon/font/wallpaper directories
+# Payloads in /opt/satos and standard Linux theme/icon/font/wallpaper directories (symlinks avoid duplicating fonts/wallpapers)
 mkdir -p "$ROOTFS/opt/satos/win32" "$ROOTFS/opt/satos/reactos" "$ROOTFS/opt/satos/assets" \
-         "$ROOTFS/opt/satos/msstyles" "$ROOTFS/opt/satos/fonts" \
-         "$ROOTFS/opt/satos/wallpapers" "$ROOTFS/opt/satos/media" \
+         "$ROOTFS/opt/satos/msstyles" "$ROOTFS/opt/satos/media" \
          "$ROOTFS/usr/share/fonts/truetype/satos-win" \
          "$ROOTFS/usr/share/wallpapers/satos" \
          "$ROOTFS/usr/share/themes" "$ROOTFS/usr/share/icons" "$ROOTFS/usr/share/pixmaps"
+rm -rf "$ROOTFS/opt/satos/fonts" "$ROOTFS/opt/satos/wallpapers"
+ln -s /usr/share/fonts/truetype/satos-win "$ROOTFS/opt/satos/fonts"
+ln -s /usr/share/wallpapers/satos "$ROOTFS/opt/satos/wallpapers"
 
 cp -f "$STAGE/win32/"*.exe "$ROOTFS/opt/satos/win32/"
 cp -f "$STAGE/reactos/"*.exe "$STAGE/reactos/"*.dll "$ROOTFS/opt/satos/reactos/" 2>/dev/null || true
@@ -279,15 +327,14 @@ cp -f "$STAGE/reactos/iconlibs/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || tru
 cp -f "$STAGE/themes/eco-icons/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || true
 cp -f "$STAGE/assets/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || true
 cp -rf "$STAGE/reactos/themes/"* "$ROOTFS/opt/satos/msstyles/" 2>/dev/null || true
-cp -f "$STAGE/reactos/fonts/"*.ttf "$ROOTFS/opt/satos/fonts/" 2>/dev/null || true
 cp -f "$STAGE/reactos/fonts/"*.ttf "$ROOTFS/usr/share/fonts/truetype/satos-win/" 2>/dev/null || true
-cp -f "$STAGE/reactos/wallpapers/"*.bmp "$ROOTFS/opt/satos/wallpapers/" 2>/dev/null || true
 cp -f "$STAGE/reactos/wallpapers/"*.bmp "$ROOTFS/usr/share/wallpapers/satos/" 2>/dev/null || true
 cp -f "$STAGE/themes/wallpapers/"* "$ROOTFS/usr/share/wallpapers/satos/" 2>/dev/null || true
 cp -f "$STAGE/reactos/media/"*.wav "$ROOTFS/opt/satos/media/" 2>/dev/null || true
 cp -f "$STAGE/themes/pixmaps/"* "$ROOTFS/usr/share/pixmaps/" 2>/dev/null || true
 
 # Authentic open-source Windows 7 Aero, Vista, XP, Win95 & Win10 XFCE themes & icon packs
+rm -rf "$ROOTFS/usr/share/themes/Aero-Glass-XFCE4" "$ROOTFS/usr/share/icons/Chicago95"
 cp -rf "$STAGE/themes/themes/"* "$ROOTFS/usr/share/themes/" 2>/dev/null || true
 cp -rf "$STAGE/themes/icons/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
 cp -rf "$STAGE/themes/cursors/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
@@ -297,7 +344,6 @@ python3 "$SRC/build/fix-win7-xfwm4.py" "$ROOTFS/usr/share/themes/Windows-7/xfwm4
 if [ -n "$WIN_ASSETS" ] && [ -d "$WIN_ASSETS" ]; then
     echo "Importing genuine local Windows assets from $WIN_ASSETS ..."
     if [ -d "$WIN_ASSETS/fonts" ]; then
-        cp -f "$WIN_ASSETS/fonts/"*.ttf "$ROOTFS/opt/satos/fonts/" 2>/dev/null || true
         cp -f "$WIN_ASSETS/fonts/"*.ttf "$ROOTFS/usr/share/fonts/truetype/satos-win/" 2>/dev/null || true
     fi
     if [ -d "$WIN_ASSETS/wallpapers" ]; then
@@ -312,6 +358,16 @@ if [ -n "$WIN_ASSETS" ] && [ -d "$WIN_ASSETS" ]; then
     if [ -d "$WIN_ASSETS/msstyles" ]; then
         cp -rf "$WIN_ASSETS/msstyles/"* "$ROOTFS/opt/satos/msstyles/" 2>/dev/null || true
     fi
+fi
+
+# Standalone winetricks script (avoids Debian's winetricks pulling duplicate 725 MB libwine!)
+if [ ! -s "$CACHE/winetricks" ]; then
+    curl -fsSL --retry 3 -o "$CACHE/winetricks.part" "https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks" || true
+    [ -s "$CACHE/winetricks.part" ] && mv -f "$CACHE/winetricks.part" "$CACHE/winetricks"
+fi
+mkdir -p "$ROOTFS/usr/local/bin"
+if [ -s "$CACHE/winetricks" ]; then
+    install -m 0755 "$CACHE/winetricks" "$ROOTFS/usr/local/bin/winetricks"
 fi
 
 # Bridge, theme engine, Personalization GUI, launchers, session scripts, installer
@@ -376,8 +432,7 @@ cat > /etc/ssh/sshd_config.d/90-satos-live.conf <<SEOF
 PermitRootLogin yes
 PasswordAuthentication yes
 SEOF
-systemctl enable ssh NetworkManager systemd-binfmt bluetooth || true
-plymouth-set-default-theme text || true
+systemctl enable ssh NetworkManager systemd-binfmt || true
 
 # Suppress noisy nm-applet "Connection Established" popup on boot
 if [ -d /usr/share/glib-2.0/schemas ]; then
@@ -404,7 +459,12 @@ chown -R satos:satos /home/satos/.wine /home/satos/.config /home/satos/.icons /h
 
 update-initramfs -u -k all
 apt-get clean
-rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/man/* /usr/share/info/* /usr/share/i18n/* /usr/share/icons/AdwaitaLegacy
+if [ -d /usr/share/icons/Adwaita ]; then
+    find /usr/share/icons/Adwaita -mindepth 1 -maxdepth 1 ! -name "symbolic" ! -name "index.theme" -exec rm -rf {} + 2>/dev/null || true
+fi
+find /usr/share/doc -type f ! -name copyright -delete 2>/dev/null || true
+find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name "en*" ! -name "locale.alias" -exec rm -rf {} + 2>/dev/null || true
 '
 
 rm -f "$ROOTFS/usr/sbin/policy-rc.d"
@@ -416,8 +476,11 @@ INITRD="$(ls "$ROOTFS"/boot/initrd.img-* | sort | tail -n 1)"
 cp "$VMLINUZ" "$ISO_DIR/live/vmlinuz"
 cp "$INITRD"  "$ISO_DIR/live/initrd.img"
 
-mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" \
-    -comp gzip -b 1M -noappend
+if [ "$FAST_COMPRESS" -eq 1 ]; then
+    mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp gzip -b 1M -noappend
+else
+    mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -Xbcj x86 -b 1M -noappend
+fi
 
 sed -e "s|@SATOS_VERSION@|$VERSION|g" \
     -e "s|@SATOS_ARCH@|$ARCH|g" \

@@ -650,6 +650,14 @@ def toggle_radio():
     _fetch_radio_metadata()
     with _RADIO_LOCK:
         url = _RADIO_STREAM_URL
+        if url and shutil.which("mpg123"):
+            _RADIO_PROC = subprocess.Popen(
+                ["mpg123", "-q", "--loop", "-1", url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, 1
         if url and shutil.which("mpv"):
             _RADIO_PROC = subprocess.Popen(
                 ["mpv", "--no-video", "--really-quiet", "--loop=inf", url],

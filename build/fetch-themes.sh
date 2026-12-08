@@ -47,38 +47,32 @@ fetch_extract() {
     fi
 }
 
-# 1. Aero-Glass-XFCE4 (Windows 7 Aero Glass GTK3 + xfwm4 + WhiskerMenu/Panel + picom)
-fetch_extract "https://codeload.github.com/xRUS47x/Aero-Glass-XFCE4/tar.gz/refs/heads/main" "aero-glass-xfce4.tar.gz" "extract-aero"
-mkdir -p "$OUT_DIR/themes/Aero-Glass-XFCE4"
-cp -rf "$TCACHE/extract-aero/gtk-3.0" "$TCACHE/extract-aero/xfwm4" "$OUT_DIR/themes/Aero-Glass-XFCE4/"
-if [ -f "$TCACHE/extract-aero/picom.conf" ]; then
-    cp -f "$TCACHE/extract-aero/picom.conf" "$OUT_DIR/picom-aero.conf"
-fi
-
-# 2. B00merang Windows 7 & Windows Vista GTK + xfwm4 themes
+# 1. B00merang Windows 7 & Windows Vista GTK + xfwm4 themes
 fetch_extract "https://codeload.github.com/B00merang-Project/Windows-7/tar.gz/refs/heads/master" "b00merang-win7.tar.gz" "extract-win7"
-mkdir -p "$OUT_DIR/themes/Windows-7"
+rm -rf "$OUT_DIR/themes/Windows-7" && mkdir -p "$OUT_DIR/themes/Windows-7"
 cp -rf "$TCACHE/extract-win7/"* "$OUT_DIR/themes/Windows-7/"
 
 fetch_extract "https://codeload.github.com/B00merang-Project/Windows-Vista/tar.gz/refs/heads/master" "b00merang-vista.tar.gz" "extract-vista"
-mkdir -p "$OUT_DIR/themes/Windows-Vista"
+rm -rf "$OUT_DIR/themes/Windows-Vista" && mkdir -p "$OUT_DIR/themes/Windows-Vista"
 cp -rf "$TCACHE/extract-vista/"* "$OUT_DIR/themes/Windows-Vista/"
 
-# 3. B00merang Windows XP GTK + xfwm4 pixmap themes (Luna, Homestead, Metallic, Royale, Royale Dark, Zune)
+# 2. B00merang Windows XP GTK + xfwm4 pixmap themes (Luna, Homestead, Metallic, Royale, Royale Dark, Zune)
 fetch_extract "https://codeload.github.com/B00merang-Project/Windows-XP/tar.gz/refs/heads/master" "b00merang-winxp.tar.gz" "extract-winxp"
 for t in "Windows XP Luna" "Windows XP Homestead" "Windows XP Metallic" "Windows XP Royale" "Windows XP Royale Dark" "Windows XP Zune"; do
     if [ -d "$TCACHE/extract-winxp/$t" ]; then
+        rm -rf "$OUT_DIR/themes/$t"
         cp -rf "$TCACHE/extract-winxp/$t" "$OUT_DIR/themes/$t"
     fi
 done
 
-# 4. B00merang Windows 10 Dark GTK + xfwm4
+# 3. B00merang Windows 10 Dark GTK + xfwm4
 fetch_extract "https://codeload.github.com/B00merang-Project/Windows-10-Dark/tar.gz/refs/heads/master" "b00merang-win10dark.tar.gz" "extract-win10dark"
-mkdir -p "$OUT_DIR/themes/Windows-10-Dark"
+rm -rf "$OUT_DIR/themes/Windows-10-Dark" && mkdir -p "$OUT_DIR/themes/Windows-10-Dark"
 cp -rf "$TCACHE/extract-win10dark/"* "$OUT_DIR/themes/Windows-10-Dark/"
 
-# 5. Chicago95 (Win95/98/2000 GTK + xfwm4 + Icons + Cursors + Classic Wallpapers)
+# 4. Chicago95 (Win95/98/2000 GTK + xfwm4 + Icons + Cursors + Classic Wallpapers)
 fetch_extract "https://codeload.github.com/grassmunk/Chicago95/tar.gz/refs/heads/master" "chicago95.tar.gz" "extract-c95"
+rm -rf "$OUT_DIR/themes/Chicago95" "$OUT_DIR/icons/Chicago95" "$OUT_DIR/cursors/Chicago95_Standard_Cursors"
 cp -rf "$TCACHE/extract-c95/Theme/Chicago95" "$OUT_DIR/themes/Chicago95"
 cp -rf "$TCACHE/extract-c95/Icons/Chicago95" "$OUT_DIR/icons/Chicago95"
 cp -rf "$TCACHE/extract-c95/Cursors/Chicago95_Standard_Cursors" "$OUT_DIR/cursors/Chicago95_Standard_Cursors"
@@ -86,9 +80,9 @@ cp -rf "$TCACHE/extract-c95/Cursors/Chicago95_Standard_Cursors" "$OUT_DIR/cursor
 # Copy classic Win95/98 tiled wallpapers (keep original PNGs for XFCE AND BMPs for Wine)
 cp -f "$TCACHE/extract-c95/Extras/Backgrounds/Wallpaper/"*.png "$OUT_DIR/wallpapers/" 2>/dev/null || true
 
-# 6. B00merang-Artwork icon packs (Windows-7, Windows-XP, Windows-10-Dark)
+# 5. B00merang-Artwork icon packs (Windows-7, Windows-XP, Windows-10-Dark)
 fetch_extract "https://codeload.github.com/B00merang-Artwork/Windows-7/tar.gz/refs/heads/master" "art-win7.tar.gz" "extract-art-win7"
-mkdir -p "$OUT_DIR/icons/Windows-7"
+rm -rf "$OUT_DIR/icons/Windows-7" && mkdir -p "$OUT_DIR/icons/Windows-7"
 cp -rf "$TCACHE/extract-art-win7/"* "$OUT_DIR/icons/Windows-7/"
 if [ -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7.png" ]; then
     cp -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7.png" "$OUT_DIR/pixmaps/win7-start-orb.png"
@@ -98,12 +92,23 @@ if [ -f "$OUT_DIR/icons/Windows-7/extras/start-here/win2-7classic.png" ]; then
 fi
 
 fetch_extract "https://codeload.github.com/B00merang-Artwork/Windows-XP/tar.gz/refs/heads/master" "art-winxp.tar.gz" "extract-art-winxp"
-mkdir -p "$OUT_DIR/icons/Windows-XP"
+rm -rf "$OUT_DIR/icons/Windows-XP" && mkdir -p "$OUT_DIR/icons/Windows-XP"
 cp -rf "$TCACHE/extract-art-winxp/"* "$OUT_DIR/icons/Windows-XP/"
 
 fetch_extract "https://codeload.github.com/B00merang-Artwork/Windows-10-Dark/tar.gz/refs/heads/master" "art-win10dark.tar.gz" "extract-art-win10dark"
-mkdir -p "$OUT_DIR/icons/Windows-10-Dark"
+rm -rf "$OUT_DIR/icons/Windows-10-Dark" && mkdir -p "$OUT_DIR/icons/Windows-10-Dark"
 cp -rf "$TCACHE/extract-art-win10dark/"* "$OUT_DIR/icons/Windows-10-Dark/"
+
+# Trim non-XFCE desktop targets (gnome-shell, gtk-4.0, metacity, unity, plank) and 256/512px icons for retro slimness
+rm -rf "$OUT_DIR/themes/Aero-Glass-XFCE4"
+for td in "$OUT_DIR/themes/"*; do
+    [ -d "$td" ] || continue
+    rm -rf "$td/gnome-shell" "$td/gtk-4.0" "$td/metacity-1" "$td/unity" "$td/plank" "$td/openbox-3" "$td/xfce-notify-4.0"
+    if [ -d "$td/cinnamon" ]; then
+        find "$td/cinnamon" -mindepth 1 ! -name "panel.png" -exec rm -rf {} + 2>/dev/null || true
+    fi
+done
+rm -rf "$OUT_DIR/icons/Windows-10-Dark/256x256" "$OUT_DIR/icons/Windows-10-Dark/512x512" "$OUT_DIR/icons/Windows-7/extras"
 
 # 7. Real ecosystem icons (str8do.pe favicon.ico + official MSN Gaming Zone icon from zonesetup.exe)
 if [ ! -s "$TCACHE/str8dope.ico" ]; then

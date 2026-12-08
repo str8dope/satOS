@@ -36,9 +36,15 @@ if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-setup.exe" ] || [ ! -f "$WINEPREFIX/d
     [ -d "$ASSETS_SRC" ] && cp -rf "$ASSETS_SRC"/* "$WINEPREFIX/drive_c/satOS/assets/" 2>/dev/null || true
     [ -d "$REACTOS_SRC" ] && cp -f "$REACTOS_SRC"/* "$WINEPREFIX/drive_c/satOS/reactos/" 2>/dev/null || true
     [ -d "$THEMES_SRC" ] && cp -rf "$THEMES_SRC"/* "$WINEPREFIX/drive_c/windows/Resources/Themes/" 2>/dev/null || true
-    [ -d "$FONTS_SRC" ] && cp -f "$FONTS_SRC"/*.ttf "$WINEPREFIX/drive_c/windows/Fonts/" 2>/dev/null || true
-    [ -d "$WALL_SRC" ] && cp -f "$WALL_SRC"/* "$WINEPREFIX/drive_c/windows/Web/Wallpaper/" 2>/dev/null || true
-    [ -d "$MEDIA_SRC" ] && cp -f "$MEDIA_SRC"/*.wav "$WINEPREFIX/drive_c/windows/Media/" 2>/dev/null || true
+    if [ -d "$FONTS_SRC" ]; then
+        for f in "$FONTS_SRC"/*.ttf; do [ -f "$f" ] && ln -sf "$f" "$WINEPREFIX/drive_c/windows/Fonts/"; done
+    fi
+    if [ -d "$WALL_SRC" ]; then
+        for f in "$WALL_SRC"/*; do [ -f "$f" ] && ln -sf "$f" "$WINEPREFIX/drive_c/windows/Web/Wallpaper/"; done
+    fi
+    if [ -d "$MEDIA_SRC" ]; then
+        for f in "$MEDIA_SRC"/*.wav; do [ -f "$f" ] && ln -sf "$f" "$WINEPREFIX/drive_c/windows/Media/"; done
+    fi
 fi
 
 # Shared Linux <-> Win32 user directories
@@ -63,7 +69,7 @@ Windows Registry Editor Version 5.00
 "GrabFullscreen"="N"
 
 [HKEY_CURRENT_USER\Software\satOS]
-"Version"="0.5.0"
+"Version"="0.5.1"
 "Codename"="Aero"
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes]
