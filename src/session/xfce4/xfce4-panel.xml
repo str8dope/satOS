@@ -8,7 +8,7 @@
       <property name="position" type="string" value="p=8;x=512;y=748"/>
       <property name="length" type="double" value="100"/>
       <property name="position-locked" type="bool" value="true"/>
-      <property name="icon-size" type="uint" value="24"/>
+      <property name="icon-size" type="uint" value="28"/>
       <property name="size" type="uint" value="40"/>
       <property name="background-style" type="uint" value="0"/>
       <property name="plugin-ids" type="array">
@@ -26,7 +26,48 @@
     </property>
   </property>
   <property name="plugins" type="empty">
-    <property name="plugin-1" type="string" value="whiskermenu"/>
+    <property name="plugin-1" type="string" value="whiskermenu">
+      <property name="button-icon" type="string" value="/usr/share/pixmaps/win7-start-orb.png"/>
+      <property name="button-title" type="string" value=" "/>
+      <property name="show-button-icon" type="bool" value="true"/>
+      <property name="show-button-title" type="bool" value="false"/>
+      <property name="button-single-row" type="bool" value="false"/>
+      <property name="launcher-show-name" type="bool" value="true"/>
+      <property name="launcher-show-description" type="bool" value="false"/>
+      <property name="launcher-icon-size" type="int" value="2"/>
+      <property name="category-show-name" type="bool" value="true"/>
+      <property name="category-icon-size" type="int" value="1"/>
+      <property name="position-search-alternate" type="bool" value="true"/>
+      <property name="position-commands-alternate" type="bool" value="true"/>
+      <property name="position-categories-alternate" type="bool" value="true"/>
+      <property name="position-profile-alternate" type="bool" value="false"/>
+      <property name="menu-width" type="int" value="440"/>
+      <property name="menu-height" type="int" value="500"/>
+      <property name="menu-opacity" type="int" value="98"/>
+      <property name="default-category" type="int" value="0"/>
+      <property name="show-command-settings" type="bool" value="true"/>
+      <property name="show-command-lockscreen" type="bool" value="false"/>
+      <property name="show-command-switchuser" type="bool" value="false"/>
+      <property name="show-command-logoutuser" type="bool" value="false"/>
+      <property name="show-command-restart" type="bool" value="true"/>
+      <property name="show-command-shutdown" type="bool" value="true"/>
+      <property name="show-command-suspend" type="bool" value="false"/>
+      <property name="show-command-hibernate" type="bool" value="false"/>
+      <property name="show-command-logout" type="bool" value="true"/>
+      <property name="show-command-menueditor" type="bool" value="false"/>
+      <property name="show-command-profile" type="bool" value="false"/>
+      <property name="favorites" type="array">
+        <value type="string" value="thunar.desktop"/>
+        <value type="string" value="firefox-esr.desktop"/>
+        <value type="string" value="satos-zone.desktop"/>
+        <value type="string" value="satos-paint.desktop"/>
+        <value type="string" value="satos-solitaire.desktop"/>
+        <value type="string" value="satos-themes.desktop"/>
+        <value type="string" value="xfce-settings-manager.desktop"/>
+        <value type="string" value="satos-store.desktop"/>
+        <value type="string" value="xfce4-terminal.desktop"/>
+      </property>
+    </property>
     <property name="plugin-2" type="string" value="launcher">
       <property name="items" type="array">
         <value type="string" value="thunar.desktop"/>

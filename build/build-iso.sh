@@ -378,6 +378,16 @@ SEOF
 systemctl enable ssh NetworkManager systemd-binfmt bluetooth || true
 plymouth-set-default-theme text || true
 
+# Suppress noisy nm-applet "Connection Established" popup on boot
+if [ -d /usr/share/glib-2.0/schemas ]; then
+    cat > /usr/share/glib-2.0/schemas/99-satos.gschema.override <<GSOF
+[org.gnome.nm-applet]
+disable-connected-notifications=true
+disable-disconnected-notifications=true
+GSOF
+    glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
+fi
+
 # Rebuild font and GTK icon caches for Segoe UI / Tahoma and Windows-7 / Windows-XP / Chicago95 icons
 fc-cache -f >/dev/null 2>&1 || true
 for ic in /usr/share/icons/Windows-7 /usr/share/icons/Windows-XP /usr/share/icons/Chicago95 /usr/share/icons/Windows-10-Dark; do

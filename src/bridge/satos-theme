@@ -74,19 +74,52 @@ def _pick_font(preferred):
     return preferred[-1]
 
 
-# Per-era panel CSS overrides (Aero-Glass-XFCE4 handles itself via its own gtk.css;
-# XP and Classic themes get crisp authentic taskbar/Start-button styling).
+AERO_WHISKER_CSS = (
+    "#whiskermenu-window { background-color: rgba(20, 44, 74, 0.90); color: #FFFFFF; "
+    "border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 7px 7px 0 0; }\n"
+    "#whiskermenu-window scrolledwindow { background-color: #FFFFFF; border: 1px solid rgba(15, 35, 60, 0.65); border-radius: 3px; }\n"
+    "#whiskermenu-window treeview, #whiskermenu-window iconview { background-color: #FFFFFF; color: #111111; }\n"
+    "#whiskermenu-window treeview:hover, #whiskermenu-window iconview:hover { background-color: #E5F3FF; color: #000000; }\n"
+    "#whiskermenu-window treeview:selected, #whiskermenu-window iconview:selected { background-color: #CBE5FB; color: #000000; }\n"
+    "#whiskermenu-window entry { background-color: #FFFFFF; color: #111111; border: 1px solid #7DA2CE; border-radius: 3px; padding: 3px 6px; }\n"
+    "#whiskermenu-window button { color: #FFFFFF; background-color: transparent; background-image: none; border: 1px solid transparent; border-radius: 3px; padding: 3px 6px; }\n"
+    "#whiskermenu-window button:hover, #whiskermenu-window button:checked { background-color: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.35); color: #FFFFFF; }\n"
+)
+
+# Per-era panel & Start Menu CSS overrides (layered cleanly on top of the active GTK3 Windows theme).
 PANEL_CSS = {
-    "aero": "",
+    "aero": (
+        ".xfce4-panel.panel, .xfce4-panel.background { "
+        "background-color: rgba(18, 58, 108, 0.62); "
+        "background-image: linear-gradient(to bottom, rgba(255,255,255,0.28) 0%, rgba(160,210,255,0.14) 48%, rgba(12,42,84,0.34) 52%, rgba(28,82,144,0.26) 100%); "
+        "border-top: 1px solid rgba(15, 35, 60, 0.85); "
+        "box-shadow: inset 0 1px rgba(255, 255, 255, 0.68); color: #FFFFFF; }\n"
+        "#whiskermenu-button { background-color: transparent; background-image: none; border: none; box-shadow: none; padding: 0 4px; margin: 0 6px 0 4px; }\n"
+        "#whiskermenu-button:hover { background-image: radial-gradient(circle, rgba(160,225,255,0.55) 0%, rgba(160,225,255,0.0) 70%); }\n"
+        ".xfce4-panel .tasklist button { min-width: 48px; margin: 2px 2px; border-radius: 3px; }\n"
+        "#showdesktop-button { min-width: 14px; padding: 0; margin: 0; border-left: 1px solid rgba(255,255,255,0.55); border-top: 1px solid rgba(255,255,255,0.35); "
+        "background-image: linear-gradient(to bottom, rgba(255,255,255,0.34), rgba(255,255,255,0.10)); }\n"
+        "#showdesktop-button image { opacity: 0; }\n"
+        + AERO_WHISKER_CSS
+    ),
     "vista": (
-        ".xfce4-panel { background-image: linear-gradient(to bottom, rgba(46,56,70,0.88) 0%, rgba(16,22,30,0.94) 50%, rgba(10,14,22,0.96) 51%, rgba(28,42,60,0.92) 100%); "
-        "border-top: 1px solid rgba(180,210,245,0.45); color: #ffffff; }\n"
+        ".xfce4-panel.panel, .xfce4-panel.background { "
+        "background-color: rgba(16, 22, 32, 0.82); "
+        "background-image: linear-gradient(to bottom, rgba(64,74,90,0.84) 0%, rgba(20,26,36,0.90) 48%, rgba(8,12,18,0.95) 52%, rgba(28,42,60,0.88) 100%); "
+        "border-top: 1px solid rgba(180,210,245,0.48); color: #FFFFFF; }\n"
+        "#whiskermenu-button { background-color: transparent; background-image: none; border: none; box-shadow: none; padding: 0 4px; margin: 0 6px 0 4px; }\n"
+        "#whiskermenu-button:hover { background-image: radial-gradient(circle, rgba(140,215,255,0.50) 0%, rgba(140,215,255,0.0) 70%); }\n"
+        "#showdesktop-button { min-width: 14px; padding: 0; margin: 0; border-left: 1px solid rgba(255,255,255,0.38); "
+        "background-image: linear-gradient(to bottom, rgba(255,255,255,0.20), rgba(255,255,255,0.06)); }\n"
+        "#showdesktop-button image { opacity: 0; }\n"
+        + AERO_WHISKER_CSS.replace("rgba(20, 44, 74, 0.90)", "rgba(18, 24, 34, 0.92)")
     ),
     "xp-luna": (
         ".xfce4-panel { background-image: linear-gradient(to bottom, #3168D5 0%, #4993E6 9%, #245EDC 18%, #225AD7 92%, #1941A5 100%); color: #ffffff; border-top: 1px solid #3C81F3; }\n"
         ".xfce4-panel button { color: #ffffff; }\n"
         "#whiskermenu-button { background-image: linear-gradient(to bottom, #63C95F 0%, #3EA83B 15%, #379A34 85%, #247822 100%); "
-        "border-radius: 0 11px 11px 0; padding: 0 12px 0 8px; margin: 0 6px 0 0; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }\n"
+        "border-radius: 0 11px 11px 0; min-width: 86px; padding: 0 14px 0 8px; margin: 0 6px 0 0; font-size: 13px; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         "#whiskermenu-button:hover { background-image: linear-gradient(to bottom, #75DB71 0%, #4BB948 15%, #3FA63B 85%, #298626 100%); }\n"
         ".xfce4-panel .tasklist button { background-image: linear-gradient(to bottom, #5496F2 0%, #397FE8 15%, #2D71DC 90%, #1F59C0 100%); border: 1px solid #1C51B4; border-radius: 3px; margin: 2px 2px; padding: 0 8px; color: #ffffff; }\n"
         ".xfce4-panel .tasklist button:checked { background-image: linear-gradient(to bottom, #1B4DA8 0%, #1E54B6 85%, #2962C6 100%); border: 1px solid #12367A; font-weight: bold; }\n"
@@ -96,7 +129,8 @@ PANEL_CSS = {
         ".xfce4-panel { background-image: linear-gradient(to bottom, #B4C48B 0%, #9EB074 15%, #899D62 90%, #6D8247 100%); color: #ffffff; border-top: 1px solid #C6D4A4; }\n"
         ".xfce4-panel button { color: #ffffff; }\n"
         "#whiskermenu-button { background-image: linear-gradient(to bottom, #E88B4D 0%, #D96E2C 20%, #C85D1F 85%, #A64715 100%); "
-        "border-radius: 0 11px 11px 0; padding: 0 12px 0 8px; margin: 0 6px 0 0; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.5); }\n"
+        "border-radius: 0 11px 11px 0; min-width: 86px; padding: 0 14px 0 8px; margin: 0 6px 0 0; font-size: 13px; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.5); }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         ".xfce4-panel .tasklist button { background-image: linear-gradient(to bottom, #B9C795 0%, #9EB075 90%, #7F9357 100%); border: 1px solid #6E8149; border-radius: 3px; margin: 2px 2px; padding: 0 8px; color: #ffffff; }\n"
         ".xfce4-panel .tasklist button:checked { background-image: linear-gradient(to bottom, #6D7F49 0%, #7B8E55 100%); font-weight: bold; }\n"
         "#clock-button { background-image: linear-gradient(to bottom, #BAC996 0%, #9EB074 90%, #82965B 100%); border-left: 1px solid #6D8047; padding: 0 10px; color: #ffffff; }\n"
@@ -105,7 +139,8 @@ PANEL_CSS = {
         ".xfce4-panel { background-image: linear-gradient(to bottom, #EAEBF3 0%, #D2D5E1 25%, #B2B6C6 90%, #8E93A6 100%); color: #000000; border-top: 1px solid #FFFFFF; }\n"
         ".xfce4-panel button { color: #000000; }\n"
         "#whiskermenu-button { background-image: linear-gradient(to bottom, #63C95F 0%, #3EA83B 15%, #379A34 85%, #247822 100%); "
-        "border-radius: 0 11px 11px 0; padding: 0 12px 0 8px; margin: 0 6px 0 0; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.5); }\n"
+        "border-radius: 0 11px 11px 0; min-width: 86px; padding: 0 14px 0 8px; margin: 0 6px 0 0; font-size: 13px; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.5); }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         ".xfce4-panel .tasklist button { background-image: linear-gradient(to bottom, #F4F5FA 0%, #D6D9E5 90%, #B4B8C8 100%); border: 1px solid #8A8EA0; border-radius: 3px; margin: 2px 2px; padding: 0 8px; color: #000000; }\n"
         ".xfce4-panel .tasklist button:checked { background-image: linear-gradient(to bottom, #9B9FB2 0%, #B6BACB 100%); font-weight: bold; }\n"
         "#clock-button { background-image: linear-gradient(to bottom, #DDE0EC 0%, #B8BCCB 100%); border-left: 1px solid #8F93A6; padding: 0 10px; color: #000000; }\n"
@@ -114,7 +149,8 @@ PANEL_CSS = {
         ".xfce4-panel { background-image: linear-gradient(to bottom, #5B98DC 0%, #3576C4 48%, #225EB0 52%, #1C519C 100%); color: #ffffff; border-top: 1px solid #7FB5ED; }\n"
         ".xfce4-panel button { color: #ffffff; }\n"
         "#whiskermenu-button { background-image: linear-gradient(to bottom, #68CE5E 0%, #41AE38 48%, #2E9527 52%, #247E1E 100%); "
-        "border-radius: 0 11px 11px 0; padding: 0 12px 0 8px; margin: 0 6px 0 0; font-weight: bold; font-style: italic; color: #ffffff; }\n"
+        "border-radius: 0 11px 11px 0; min-width: 86px; padding: 0 14px 0 8px; margin: 0 6px 0 0; font-size: 13px; font-weight: bold; font-style: italic; color: #ffffff; }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         ".xfce4-panel .tasklist button { background-image: linear-gradient(to bottom, #5492D8 0%, #2C6BC0 50%, #1F55A4 100%); border: 1px solid #164488; border-radius: 3px; margin: 2px 2px; padding: 0 8px; color: #ffffff; }\n"
         ".xfce4-panel .tasklist button:checked { background-image: linear-gradient(to bottom, #164080 0%, #1E5098 100%); font-weight: bold; }\n"
         "#clock-button { background-image: linear-gradient(to bottom, #357CD0 0%, #1E5AAE 100%); border-left: 1px solid #15407E; padding: 0 10px; color: #ffffff; }\n"
@@ -123,7 +159,8 @@ PANEL_CSS = {
         ".xfce4-panel { background-image: linear-gradient(to bottom, #4C4F55 0%, #2C2F34 48%, #1C1E22 52%, #121417 100%); color: #ffffff; border-top: 1px solid #696E76; }\n"
         ".xfce4-panel button { color: #ffffff; }\n"
         "#whiskermenu-button { background-image: linear-gradient(to bottom, #585D65 0%, #34383E 48%, #22252A 52%, #16181C 100%); "
-        "border-radius: 0 11px 11px 0; padding: 0 12px 0 8px; margin: 0 6px 0 0; font-weight: bold; font-style: italic; color: #ffffff; border-right: 1px solid #000000; }\n"
+        "border-radius: 0 11px 11px 0; min-width: 86px; padding: 0 14px 0 8px; margin: 0 6px 0 0; font-size: 13px; font-weight: bold; font-style: italic; color: #ffffff; border-right: 1px solid #000000; }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         ".xfce4-panel .tasklist button { background-image: linear-gradient(to bottom, #484C52 0%, #282B30 50%, #1C1E22 100%); border: 1px solid #111215; border-radius: 3px; margin: 2px 2px; padding: 0 8px; color: #ffffff; }\n"
         ".xfce4-panel .tasklist button:checked { background-image: linear-gradient(to bottom, #17191D 0%, #23262C 100%); font-weight: bold; }\n"
         "#clock-button { padding: 0 10px; color: #ffffff; }\n"
@@ -132,7 +169,8 @@ PANEL_CSS = {
         ".xfce4-panel { background-image: linear-gradient(to bottom, #4A4A4A 0%, #282828 48%, #171717 52%, #0E0E0E 100%); color: #ffffff; border-top: 1px solid #666666; }\n"
         ".xfce4-panel button { color: #ffffff; }\n"
         "#whiskermenu-button { background-image: linear-gradient(to bottom, #F49330 0%, #E07016 48%, #CC5B0A 52%, #AD4704 100%); "
-        "border-radius: 0 11px 11px 0; padding: 0 12px 0 8px; margin: 0 6px 0 0; font-weight: bold; font-style: italic; color: #ffffff; }\n"
+        "border-radius: 0 11px 11px 0; min-width: 86px; padding: 0 14px 0 8px; margin: 0 6px 0 0; font-size: 13px; font-weight: bold; font-style: italic; color: #ffffff; text-shadow: 1px 1px 1px rgba(0,0,0,0.45); }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         ".xfce4-panel .tasklist button { background-image: linear-gradient(to bottom, #444444 0%, #242424 50%, #181818 100%); border: 1px solid #101010; border-radius: 3px; margin: 2px 2px; padding: 0 8px; color: #ffffff; }\n"
         ".xfce4-panel .tasklist button:checked { background-image: linear-gradient(to bottom, #D66812 0%, #B24E06 100%); font-weight: bold; }\n"
         "#clock-button { padding: 0 10px; color: #ffffff; }\n"
@@ -141,15 +179,16 @@ PANEL_CSS = {
         ".xfce4-panel { background-color: #C0C0C0; background-image: none; color: #000000; border-top: 2px solid #FFFFFF; }\n"
         ".xfce4-panel button { color: #000000; border-radius: 0; }\n"
         "#whiskermenu-button { background-color: #C0C0C0; border-top: 2px solid #FFFFFF; border-left: 2px solid #FFFFFF; border-right: 2px solid #404040; border-bottom: 2px solid #404040; "
-        "padding: 1px 8px; margin: 2px 4px 2px 2px; font-weight: bold; color: #000000; }\n"
+        "min-width: 68px; padding: 1px 10px 1px 6px; margin: 2px 4px 2px 2px; font-size: 12px; font-weight: bold; color: #000000; }\n"
+        "#whiskermenu-button image { margin-right: 4px; }\n"
         ".xfce4-panel .tasklist button { background-color: #C0C0C0; border-top: 2px solid #FFFFFF; border-left: 2px solid #FFFFFF; border-right: 2px solid #404040; border-bottom: 2px solid #404040; margin: 2px 2px; padding: 0 6px; color: #000000; }\n"
         ".xfce4-panel .tasklist button:checked { background-color: #DCDCDC; border-top: 2px solid #404040; border-left: 2px solid #404040; border-right: 2px solid #FFFFFF; border-bottom: 2px solid #FFFFFF; font-weight: bold; }\n"
         "#clock-button { border-top: 1px solid #808080; border-left: 1px solid #808080; border-right: 1px solid #FFFFFF; border-bottom: 1px solid #FFFFFF; padding: 0 8px; margin: 2px 2px; color: #000000; }\n"
     ),
     "win10-dark": (
-        ".xfce4-panel { background-color: rgba(18, 20, 24, 0.94); background-image: none; color: #FFFFFF; border-top: 1px solid #2D3036; }\n"
+        ".xfce4-panel { background-color: rgba(18, 20, 24, 0.96); background-image: none; color: #FFFFFF; border-top: 1px solid #2D3036; }\n"
         ".xfce4-panel button { color: #FFFFFF; border-radius: 0; }\n"
-        "#whiskermenu-button { padding: 0 12px; color: #FFFFFF; }\n"
+        "#whiskermenu-button { padding: 0 12px; background-color: transparent; background-image: none; border: none; color: #FFFFFF; }\n"
         "#whiskermenu-button:hover { background-color: rgba(255,255,255,0.12); }\n"
         ".xfce4-panel .tasklist button { padding: 0 10px; margin: 0 1px; border-bottom: 2px solid transparent; }\n"
         ".xfce4-panel .tasklist button:checked { background-color: rgba(255,255,255,0.12); border-bottom: 2px solid #0078D7; }\n"
@@ -162,8 +201,8 @@ THEMES = [
         "id": "win7-aero",
         "name": "Windows 7 Aero Glass",
         "era": "Windows 7",
-        "gtk": "Aero-Glass-XFCE4",
-        "xfwm": "Aero-Glass-XFCE4",
+        "gtk": "Windows-7",
+        "xfwm": "Windows-7",
         "icons": "Windows-7",
         "cursors": ["Windows-Aero-Cursors", "Chicago95_Standard_Cursors"],
         "font": ["Segoe UI 9", "Tahoma 9", "DejaVu Sans 9"],
@@ -173,7 +212,7 @@ THEMES = [
         "panel_style": "aero",
         "superbar": True,
         "start_label": "",
-        "start_icon": "/usr/share/pixmaps/satos-transparent.png",
+        "start_icon": "/usr/share/pixmaps/win7-start-orb.png",
         "wallpapers": ["img0.jpg", "img24.jpg", "Mizu (4x3).bmp"],
         "bg_hex": "#1B4F8A",
         "bg_style": 5,
@@ -187,7 +226,7 @@ THEMES = [
         "name": "Windows Vista Aero",
         "era": "Windows Vista",
         "gtk": "Windows-Vista",
-        "xfwm": "Aero-Glass-XFCE4",
+        "xfwm": "Windows-7",
         "icons": "Windows-7",
         "cursors": ["Windows-Aero-Cursors", "Chicago95_Standard_Cursors"],
         "font": ["Segoe UI 9", "Tahoma 9", "DejaVu Sans 9"],
@@ -245,7 +284,7 @@ THEMES = [
         "panel_style": "xp-luna",
         "superbar": False,
         "start_label": "start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-XP/128x128/apps/start-here.png",
         "wallpapers": ["img28.jpg", "img0.jpg", "Mizu (4x3).bmp"],
         "bg_hex": "#3B6EA5",
         "bg_style": 5,
@@ -269,7 +308,7 @@ THEMES = [
         "panel_style": "xp-olive",
         "superbar": False,
         "start_label": "start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-XP/128x128/apps/start-here.png",
         "wallpapers": ["img29.jpg", "img28.jpg"],
         "bg_hex": "#5C6F47",
         "bg_style": 5,
@@ -293,7 +332,7 @@ THEMES = [
         "panel_style": "xp-silver",
         "superbar": False,
         "start_label": "start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-XP/128x128/apps/start-here.png",
         "wallpapers": ["img32.jpg", "img0.jpg"],
         "bg_hex": "#5A6475",
         "bg_style": 5,
@@ -317,7 +356,7 @@ THEMES = [
         "panel_style": "xp-royale",
         "superbar": False,
         "start_label": "start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-XP/128x128/apps/start-here.png",
         "wallpapers": ["img0.jpg", "Mizu (4x3).bmp"],
         "bg_hex": "#21578D",
         "bg_style": 5,
@@ -341,7 +380,7 @@ THEMES = [
         "panel_style": "xp-royale-dark",
         "superbar": False,
         "start_label": "start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-XP/128x128/apps/start-here.png",
         "wallpapers": ["img19.jpg", "Black Thatch.png"],
         "bg_hex": "#242830",
         "bg_style": 5,
@@ -365,7 +404,7 @@ THEMES = [
         "panel_style": "xp-zune",
         "superbar": False,
         "start_label": "start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-XP/128x128/apps/start-here.png",
         "wallpapers": ["img20.jpg", "img19.jpg"],
         "bg_hex": "#1C1C1C",
         "bg_style": 5,
@@ -389,7 +428,7 @@ THEMES = [
         "panel_style": "classic",
         "superbar": False,
         "start_label": "Start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Chicago95/panel/22/start-here.png",
         "wallpapers": [],
         "bg_hex": "#008080",
         "bg_style": 0,
@@ -413,7 +452,7 @@ THEMES = [
         "panel_style": "classic",
         "superbar": False,
         "start_label": "Start",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Chicago95/panel/22/start-here.png",
         "wallpapers": [],
         "bg_hex": "#3A6EA5",
         "bg_style": 0,
@@ -437,7 +476,7 @@ THEMES = [
         "panel_style": "win10-dark",
         "superbar": True,
         "start_label": "",
-        "start_icon": "/usr/share/pixmaps/win-classic-flag.png",
+        "start_icon": "/usr/share/icons/Windows-10-Dark/32x32/places/start-here.png",
         "wallpapers": ["img19.jpg", "img20.jpg"],
         "bg_hex": "#181A1F",
         "bg_style": 5,
@@ -569,6 +608,14 @@ def _set_xfce_wallpaper(wallpaper_path, bg_hex, bg_style):
 
 
 def _update_whisker_rc(start_icon, start_label):
+    if not os.path.isfile(start_icon):
+        start_icon = "start-here"
+    # WhiskerMenu 2.8+ (Debian Trixie / XFCE 4.20) reads xfconf /plugins/plugin-1/*
+    _xfconf_set("xfce4-panel", "/plugins/plugin-1/button-icon", "string", start_icon)
+    _xfconf_set("xfce4-panel", "/plugins/plugin-1/button-title", "string", start_label if start_label else " ")
+    _xfconf_set("xfce4-panel", "/plugins/plugin-1/show-button-title", "bool", "true" if start_label else "false")
+    _xfconf_set("xfce4-panel", "/plugins/plugin-1/show-button-icon", "bool", "true")
+    # WhiskerMenu 2.7 (Debian Bookworm i386) reads ~/.config/xfce4/panel/whiskermenu-1.rc
     rc = os.path.expanduser("~/.config/xfce4/panel/whiskermenu-1.rc")
     if not os.path.isfile(rc):
         return
@@ -588,17 +635,23 @@ def _update_whisker_rc(start_icon, start_label):
 def _toggle_picom(enable):
     if not os.environ.get("DISPLAY"):
         return
-    subprocess.run(["pkill", "-x", "picom"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
-    if not enable or not shutil.which("picom"):
-        return
-    cfg = os.path.expanduser("~/.config/picom.conf")
-    if not os.path.isfile(cfg):
-        cfg = "/etc/satos/picom-aero.conf"
-    # Try GLX dual_kawase blur first; if VM/driver lacks GLX, picom falls back cleanly
-    subprocess.Popen(
-        ["/bin/bash", "-c", f"picom --config '{cfg}' -b 2>/dev/null || picom --backend xrender --shadow -b 2>/dev/null || true"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-    )
+    running = subprocess.run(["pgrep", "-x", "picom"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    if enable:
+        if running or not shutil.which("picom"):
+            return
+        cfg = os.path.expanduser("~/.config/picom.conf")
+        if not os.path.isfile(cfg):
+            cfg = "/etc/satos/picom-aero.conf"
+        subprocess.Popen(
+            ["/bin/bash", "-c", f"(picom --config '{cfg}' -b 2>/dev/null || picom --backend xrender --shadow -b 2>/dev/null || true); sleep 0.4; command -v xrefresh >/dev/null && xrefresh || true"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+    else:
+        if not running:
+            return
+        subprocess.run(["pkill", "-x", "picom"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
+        if shutil.which("xrefresh"):
+            subprocess.Popen(["/bin/bash", "-c", "sleep 0.3; xrefresh 2>/dev/null || true"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def build_wine_reg(theme, wallpaper="", mode="solid"):
@@ -635,7 +688,7 @@ def build_wine_reg(theme, wallpaper="", mode="solid"):
     return "\n".join(lines) + "\n"
 
 
-def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wine=False):
+def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wine=False, xfce_only=False):
     theme = get_theme_by_id(theme_id)
     if not theme:
         return False, f"Unknown theme: {theme_id}"
@@ -697,7 +750,7 @@ def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wi
         f.write(f"Xcursor.theme: {cursor}\nXcursor.size: 24\n")
 
     # 3. Apply live XFCE4 settings (xsettings, xfwm4, panel, WhiskerMenu, desktop wallpaper, picom)
-    if not skip_wine and os.environ.get("DISPLAY"):
+    if (not skip_wine or xfce_only) and os.environ.get("DISPLAY"):
         _xfconf_set("xsettings", "/Net/ThemeName", "string", theme["gtk"])
         _xfconf_set("xsettings", "/Net/IconThemeName", "string", theme["icons"])
         _xfconf_set("xsettings", "/Gtk/CursorThemeName", "string", cursor)
@@ -709,6 +762,7 @@ def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wi
         _xfconf_set("xfwm4", "/general/use_compositing", "bool", "false")
 
         _xfconf_set("xfce4-panel", "/panels/panel-1/size", "int", theme["panel_size"])
+        _xfconf_set("xfce4-panel", "/panels/panel-1/icon-size", "uint", 28 if theme["panel_size"] >= 38 else 22)
         _xfconf_set("xfce4-panel", "/plugins/plugin-5/show-labels", "bool", "false" if theme["superbar"] else "true")
         _update_whisker_rc(theme["start_icon"], theme["start_label"])
         _set_xfce_wallpaper(wp, theme["bg_hex"], bg_style)
@@ -718,7 +772,7 @@ def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wi
             subprocess.Popen(["xfce4-panel", "-r"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
     # 4. Sync Wine .msstyles + Win32 colors
-    if not skip_wine and shutil.which("wine"):
+    if not skip_wine and not xfce_only and shutil.which("wine"):
         reg_text = build_wine_reg(theme, wp, mode or "stretch")
         fd, reg_path = tempfile.mkstemp(prefix="satos-theme-", suffix=".reg")
         try:
@@ -749,6 +803,7 @@ def main():
     ap_apply.add_argument("--mode", choices=["", "solid", "tile", "stretch"], default="")
     ap_apply.add_argument("--no-restart", action="store_true")
     ap_apply.add_argument("--skip-wine", action="store_true")
+    ap_apply.add_argument("--xfce-only", action="store_true")
     args = ap.parse_args()
 
     if args.cmd == "list":
@@ -778,6 +833,7 @@ def main():
             mode=args.mode or None,
             restart_shell=not args.no_restart,
             skip_wine=args.skip_wine,
+            xfce_only=args.xfce_only,
         )
         print(msg)
         return 0 if ok else 1

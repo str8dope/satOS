@@ -294,6 +294,16 @@ nohup thunar </dev/null >/tmp/thunar.log 2>&1 &
 nohup xfce4-settings-manager </dev/null >/tmp/ctrl.log 2>&1 &
 nohup /usr/local/bin/satos-theme-gui </dev/null >/tmp/themes-gui.log 2>&1 &
 sleep 7
+# Arrange the 4 hybrid windows neatly so Paint, Explorer, Control Panel & Personalization are all visible
+for pair in "Paint:115:18:430:315" "Thunar:560:18:445:315" "Settings:115:355:440:345" "Personalization:565:340:440:370"; do
+    IFS=: read -r pat wx wy ww wh <<< "$pair"
+    WID=$(xdotool search --name "$pat" 2>/dev/null | tail -n 1 || true)
+    if [ -n "$WID" ]; then
+        xdotool windowsize "$WID" "$ww" "$wh" 2>/dev/null || true
+        xdotool windowmove "$WID" "$wx" "$wy" 2>/dev/null || true
+    fi
+done
+sleep 1
 python3 -c "
 import json, socket
 s = socket.create_connection(('127.0.0.1', 47320), 2)

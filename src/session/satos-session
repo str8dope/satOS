@@ -30,11 +30,24 @@ if [ ! -f "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" ]; th
     cp -f /etc/satos/xfce4/xsettings.xml     "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/"
     cp -f /etc/satos/xfce4/xfce4-desktop.xml "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/"
     cp -f /etc/satos/xfce4/whiskermenu-1.rc  "$HOME/.config/xfce4/panel/whiskermenu-1.rc"
-    for f in thunar.desktop org.xfce.thunar.desktop; do
-        [ -f "/usr/share/applications/$f" ] && cp -f "/usr/share/applications/$f" "$HOME/.config/xfce4/panel/launcher-2/thunar.desktop"
-    done
+    cat > "$HOME/.config/xfce4/panel/launcher-2/thunar.desktop" <<'TE'
+[Desktop Entry]
+Type=Application
+Name=File Explorer
+Comment=Browse files and folders
+Exec=thunar %U
+Icon=system-file-manager
+Categories=System;FileManager;
+TE
     [ -f /usr/share/applications/firefox-esr.desktop ] && cp -f /usr/share/applications/firefox-esr.desktop "$HOME/.config/xfce4/panel/launcher-3/firefox-esr.desktop"
     [ -f /usr/share/applications/satos-zone.desktop ]  && cp -f /usr/share/applications/satos-zone.desktop  "$HOME/.config/xfce4/panel/launcher-4/satos-zone.desktop"
+    # Bind detected xrandr output name into xfce4-desktop.xml before xfdesktop launches (zero XFCE mouse flash)
+    if [ -n "${OUT:-}" ] && ! grep -q "monitor${OUT}" "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" 2>/dev/null; then
+        sed -i "s|<property name=\"screen0\" type=\"empty\">|<property name=\"screen0\" type=\"empty\"><property name=\"monitor${OUT}\" type=\"empty\"><property name=\"workspace0\" type=\"empty\"><property name=\"color-style\" type=\"int\" value=\"0\"/><property name=\"image-style\" type=\"int\" value=\"5\"/><property name=\"last-image\" type=\"string\" value=\"/usr/share/wallpapers/satos/img0.jpg\"/></property></property>|" "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" 2>/dev/null || true
+    fi
+fi
+if [ ! -f "$HOME/.config/gtk-3.0/gtk.css" ]; then
+    /usr/local/bin/satos-theme apply win7-aero --skip-wine --no-restart >/dev/null 2>&1 || true
 fi
 if [ ! -f "$HOME/.config/picom.conf" ] && [ -f /etc/satos/picom-aero.conf ]; then
     cp -f /etc/satos/picom-aero.conf "$HOME/.config/picom.conf"
@@ -63,7 +76,7 @@ cat > "$HOME/.config/autostart/satos-postboot.desktop" <<'AE'
 [Desktop Entry]
 Type=Application
 Name=satOS Aero Theme & Compositor Init
-Exec=/bin/bash -c 'sleep 2; for d in "$HOME/Desktop/"*.desktop; do [ -f "$d" ] && gio set "$d" metadata::trusted true 2>/dev/null || true; done; CUR=$(python3 -c "import json,os; p=os.path.expanduser(\"~/.config/satos/theme.json\"); print(json.load(open(p)).get(\"theme_id\",\"win7-aero\"))" 2>/dev/null || echo win7-aero); /usr/local/bin/satos-theme apply "$CUR" --no-restart >/dev/null 2>&1 || true; for w in "/opt/satos/media/Windows Logon.wav" "/opt/satos/media/Windows Logon Sound.wav" "/opt/satos/media/ReactOS_LogOn.wav"; do [ -f "$w" ] && command -v paplay >/dev/null && (paplay "$w" >/dev/null 2>&1 &) && break; done'
+Exec=/bin/bash -c 'sleep 1; for d in "$HOME/Desktop/"*.desktop; do [ -f "$d" ] && gio set "$d" metadata::trusted true 2>/dev/null || true; done; gsettings set org.gnome.nm-applet disable-connected-notifications true 2>/dev/null || true; CUR=$(python3 -c "import json,os; p=os.path.expanduser(\"~/.config/satos/theme.json\"); print(json.load(open(p)).get(\"theme_id\",\"win7-aero\"))" 2>/dev/null || echo win7-aero); /usr/local/bin/satos-theme apply "$CUR" --no-restart --xfce-only >/dev/null 2>&1 || true; for w in "/opt/satos/media/Windows Logon.wav" "/opt/satos/media/Windows Logon Sound.wav" "/opt/satos/media/ReactOS_LogOn.wav"; do [ -f "$w" ] && command -v paplay >/dev/null && (paplay "$w" >/dev/null 2>&1 &) && break; done'
 OnlyShowIn=XFCE;
 X-GNOME-Autostart-enabled=true
 AE

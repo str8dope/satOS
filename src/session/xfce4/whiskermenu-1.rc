@@ -1,6 +1,6 @@
 favorites=thunar.desktop,firefox-esr.desktop,satos-zone.desktop,satos-paint.desktop,satos-solitaire.desktop,satos-themes.desktop,xfce-settings-manager.desktop,satos-store.desktop,xfce4-terminal.desktop
 recent=
-button-icon=/usr/share/pixmaps/satos-transparent.png
+button-icon=/usr/share/pixmaps/win7-start-orb.png
 button-title= 
 show-button-title=false
 show-button-icon=true

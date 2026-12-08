@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xfwm4" version="1.0">
   <property name="general" type="empty">
-    <property name="theme" type="string" value="Aero-Glass-XFCE4"/>
+    <property name="theme" type="string" value="Windows-7"/>
     <property name="title_font" type="string" value="Segoe UI Bold 9"/>
     <property name="title_alignment" type="string" value="left"/>
     <property name="button_layout" type="string" value="O|HMC"/>
