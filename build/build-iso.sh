@@ -8,8 +8,8 @@ set -euo pipefail
 ARCH="amd64"
 WORK="/work"
 SRC="/src"
-VERSION="0.1.0"
-CODENAME="genesis"
+VERSION="0.2.0"
+CODENAME="orbit"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -25,7 +25,7 @@ case "$ARCH" in
     amd64)
         DEBIAN_SUITE="trixie"
         KERNEL_PKG="linux-image-amd64"
-        EXTRA_ARCH_PKGS="grub-efi-amd64-bin labwc"
+        EXTRA_ARCH_PKGS="grub-efi-amd64-bin labwc libgl1-mesa-dri:i386 mesa-vulkan-drivers:i386"
         ;;
     i386)
         DEBIAN_SUITE="bookworm"
@@ -140,8 +140,23 @@ apt-get install -y --no-install-recommends \
     e2fsprogs \
     rsync \
     squashfs-tools \
+    grub-common \
+    grub2-common \
     grub-pc-bin \
     $EXTRA_ARCH_PKGS \
+    libgl1-mesa-dri \
+    mesa-vulkan-drivers \
+    firmware-linux-free \
+    wpasupplicant \
+    iw \
+    rfkill \
+    acpi \
+    zstd \
+    plymouth \
+    plymouth-themes \
+    winetricks \
+    cabextract \
+    mpv \
     xorg \
     xserver-xorg-video-fbdev \
     xserver-xorg-video-vesa \
@@ -180,8 +195,16 @@ sed -e "s|@SATOS_VERSION@|$VERSION|g" \
     -e "s|@DEBIAN_SUITE@|$DEBIAN_SUITE|g" \
     "$SRC/src/branding/os-release.in" > "$ROOTFS/usr/lib/os-release"
 ln -sf ../usr/lib/os-release "$ROOTFS/etc/os-release"
-mkdir -p "$ROOTFS/etc/modules-load.d"
+mkdir -p "$ROOTFS/etc/modules-load.d" "$ROOTFS/etc/default"
 echo "binfmt_misc" > "$ROOTFS/etc/modules-load.d/satos-binfmt.conf"
+cat > "$ROOTFS/etc/default/grub" <<'GEOF'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=3
+GRUB_DISTRIBUTOR="satOS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash console=tty0 console=ttyS0,115200n8"
+GRUB_CMDLINE_LINUX=""
+GRUB_BACKGROUND="/boot/grub/satos-grub-bg.png"
+GEOF
 echo "satos" > "$ROOTFS/etc/hostname"
 cat > "$ROOTFS/etc/hosts" <<'EOF'
 127.0.0.1 localhost
@@ -260,6 +283,7 @@ PermitRootLogin yes
 PasswordAuthentication yes
 SEOF
 systemctl enable ssh NetworkManager systemd-binfmt || true
+plymouth-set-default-theme text || true
 
 # Pre-initialize /home/satos/.wine directly in squashfs so live-boot uses
 # overlayfs copy-on-write (~0 MB RAM) instead of duplicating 1+ GB of DLLs into tmpfs.

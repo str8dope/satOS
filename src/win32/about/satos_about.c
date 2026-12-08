@@ -42,7 +42,7 @@ static LRESULT CALLBACK about_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         SetBkMode(hdc, TRANSPARENT);
         SelectObject(hdc, g_font_big);
         SetTextColor(hdc, RGB(255, 255, 255));
-        TextOutA(hdc, 72, 14, "satOS 0.1 (Genesis)", 19);
+        TextOutA(hdc, 72, 14, "satOS 0.2 (Orbit)", 17);
 
         SelectObject(hdc, g_font_ui);
         SetTextColor(hdc, RGB(210, 224, 240));

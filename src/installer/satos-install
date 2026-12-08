@@ -34,7 +34,7 @@ if [ ! -f "$SQUASH" ]; then
 fi
 
 echo "=========================================="
-echo "  satOS 0.1 (Genesis) Disk Installer"
+echo "  satOS 0.2 (Orbit) Disk Installer"
 echo "=========================================="
 lsblk -d -o NAME,SIZE,MODEL,TYPE | grep -E "NAME|disk" || true
 echo ""
@@ -114,7 +114,8 @@ fi
 echo "[2/5] Extracting satOS filesystem onto $ROOT_PART..."
 mount "$ROOT_PART" "$MNT"
 unsquashfs -f -d "$MNT" "$SQUASH" >/dev/null
-cp -a /run/live/medium/live/vmlinuz "$MNT/boot/vmlinuz-satos" 2>/dev/null || true
+mkdir -p "$MNT/boot/grub"
+cp -f /run/live/medium/boot/grub/satos-grub-bg.png "$MNT/boot/grub/satos-grub-bg.png" 2>/dev/null || true
 
 if [ -n "$EFI_PART" ]; then
     mkdir -p "$MNT/boot/efi"

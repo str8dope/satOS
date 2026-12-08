@@ -41,6 +41,32 @@ class SatosBridgeTests(unittest.TestCase):
             self.assertEqual(apps[0]["name"], "Firefox ESR")
             self.assertEqual(apps[0]["exec"], "firefox-esr")
 
+    def test_nmcli_wifi_parser(self):
+        sample = (
+            "no:GuestNet:42:WPA2\n"
+            "yes:sat\\:do-5G:91:WPA2 WPA3\n"
+            "no::77:WPA2\n"
+            "no:GuestNet:35:WPA2\n"
+        )
+        nets = self.mod.parse_nmcli_wifi(sample)
+        self.assertEqual(len(nets), 2)
+        self.assertEqual(nets[0]["ssid"], "sat:do-5G")
+        self.assertEqual(nets[0]["active"], 1)
+        self.assertEqual(nets[0]["signal"], 91)
+        self.assertEqual(nets[1]["ssid"], "GuestNet")
+        self.assertEqual(nets[1]["signal"], 42)
+
+    def test_battery_state_parsing(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(self.mod.get_battery_state(td), (-1, 0))
+            bat = os.path.join(td, "BAT0")
+            os.makedirs(bat)
+            with open(os.path.join(bat, "capacity"), "w", encoding="utf-8") as f:
+                f.write("84\n")
+            with open(os.path.join(bat, "status"), "w", encoding="utf-8") as f:
+                f.write("Charging\n")
+            self.assertEqual(self.mod.get_battery_state(td), (84, 1))
+
     def test_auth_and_ping_over_loopback(self):
         token = "testtoken12345678"
         srv = self.mod.BridgeServer(("127.0.0.1", 0), token)
@@ -48,27 +74,24 @@ class SatosBridgeTests(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            # Unauthorized request must be rejected
             with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
                 s.sendall(b'{"token":"wrong","cmd":"ping"}\n')
                 resp = json.loads(s.recv(4096).decode("utf-8"))
                 self.assertFalse(resp["ok"])
                 self.assertEqual(resp["error"], "unauthorized")
 
-            # Authorized ping must succeed
             with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
                 s.sendall(json.dumps({"token": token, "cmd": "ping"}).encode("utf-8") + b"\n")
                 resp = json.loads(s.recv(4096).decode("utf-8"))
                 self.assertTrue(resp["ok"])
                 self.assertTrue(resp["pong"])
 
-            # Authorized status returns structured system info
             with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
                 s.sendall(json.dumps({"token": token, "cmd": "status"}).encode("utf-8") + b"\n")
                 resp = json.loads(s.recv(4096).decode("utf-8"))
                 self.assertTrue(resp["ok"])
-                self.assertIn("kernel", resp)
-                self.assertIn("arch", resp)
+                self.assertIn("battery_pct", resp)
+                self.assertIn("radio_playing", resp)
         finally:
             srv.shutdown()
             srv.server_close()

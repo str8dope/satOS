@@ -18,7 +18,7 @@ set menu_color_normal=light-gray/black
 set menu_color_highlight=white/red
 
 menuentry "satOS @SATOS_VERSION@ Live (@SATOS_ARCH@) - Win32/Linux Desktop" {
-    linux /live/vmlinuz boot=live components quiet console=tty0 console=ttyS0,115200n8
+    linux /live/vmlinuz boot=live components quiet splash console=tty0 console=ttyS0,115200n8
     initrd /live/initrd.img
 }
 

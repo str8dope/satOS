@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""satOS Linux <-> Win32 Hybrid Bridge Daemon.
+"""satOS Linux <-> Win32 Hybrid Bridge Daemon (v0.2).
 
 Listens on 127.0.0.1:<port> with per-session 0600 token auth and bridges
-Win32 desktop components (satos-shell.exe, satos-run.exe, satos-control.exe,
-satos-about.exe, linux.exe) to Linux X11 EWMH window management, .desktop
-applications, PipeWire/PulseAudio/ALSA volume, xrandr display modes,
-network status, and systemd power actions.
+Win32 desktop components to X11 EWMH window management, .desktop apps,
+PulseAudio/ALSA volume, xrandr display modes, NetworkManager Wi-Fi,
+laptop battery state, live str8do.pe Radio playback, and ACPI power.
 """
 
 import argparse
@@ -20,10 +19,20 @@ import socket
 import socketserver
 import subprocess
 import sys
+import threading
+import time
+import urllib.request
 
 
 SHELL_TITLES = {"satOS Desktop", "satOS Taskbar", "satOS StartMenu"}
 DEFAULT_PORT = 47320
+
+_RADIO_LOCK = threading.Lock()
+_RADIO_PROC = None
+_RADIO_NOW = ""
+_RADIO_STREAM_URL = ""
+_RADIO_LAST_FETCH = 0.0
+_WINE_VER_CACHE = None
 
 
 def run_cmd(args, timeout=3.0):
@@ -49,7 +58,7 @@ def parse_xprop_string(raw):
 
 
 def parse_desktop_file(path):
-    """Parse a freedesktop .desktop file into (name, exec_cmd) or None."""
+    """Parse a freedesktop .desktop file into {name, exec} or None."""
     in_entry = False
     name = ""
     exec_cmd = ""
@@ -90,7 +99,6 @@ def parse_desktop_file(path):
     if entry_type != "Application" or no_display or hidden or not name or not exec_cmd:
         return None
 
-    # Strip freedesktop field codes (%u, %U, %f, %F, %i, %c, %k)
     cleaned = re.sub(r"\s+%[a-zA-Z]", "", exec_cmd).strip()
     if not cleaned:
         return None
@@ -195,7 +203,6 @@ def find_xid_by_title(title):
             line = line.strip()
             if line.isdigit():
                 return int(line)
-    # Fallback via _NET_CLIENT_LIST
     rc, out, _ = run_cmd(["xprop", "-root", "_NET_CLIENT_LIST"])
     if rc == 0 and "#" in out:
         for tok in out.split("#", 1)[1].split(","):
@@ -240,7 +247,7 @@ def get_audio_state():
         if rc_v == 0:
             m = re.search(r"(\d+)%", out_v)
             if m:
-                vol = int(m.group(1))
+                vol = min(100, int(m.group(1)))
         rc_m, out_m, _ = run_cmd(["pactl", "get-sink-mute", "@DEFAULT_SINK@"])
         if rc_m == 0 and "yes" in out_m.lower():
             muted = 1
@@ -251,13 +258,25 @@ def get_audio_state():
         if rc_a == 0:
             m = re.search(r"\[(\d+)%\]", out_a)
             if m:
-                vol = int(m.group(1))
+                vol = min(100, int(m.group(1)))
             if "[off]" in out_a:
                 muted = 1
     return vol, muted
 
 
-def adjust_audio(delta, toggle_mute):
+def adjust_audio(delta=0, toggle_mute=False, set_pct=None):
+    if set_pct is not None:
+        pct = max(0, min(100, int(set_pct)))
+        if shutil.which("pactl"):
+            run_cmd(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
+            run_cmd(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"])
+            return True
+        if shutil.which("amixer"):
+            run_cmd(["amixer", "set", "Master", "unmute"])
+            run_cmd(["amixer", "set", "Master", f"{pct}%"])
+            return True
+        return False
+
     if shutil.which("pactl"):
         if toggle_mute:
             run_cmd(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
@@ -273,6 +292,168 @@ def adjust_audio(delta, toggle_mute):
             run_cmd(["amixer", "set", "Master", op])
         return True
     return False
+
+
+def get_battery_state(power_dir="/sys/class/power_supply"):
+    """Return (battery_pct, charging_flag). (-1, 0) when no battery exists."""
+    if not os.path.isdir(power_dir):
+        return -1, 0
+    for bat in sorted(glob.glob(os.path.join(power_dir, "BAT*"))):
+        cap_f = os.path.join(bat, "capacity")
+        st_f = os.path.join(bat, "status")
+        if not os.path.isfile(cap_f):
+            continue
+        try:
+            pct = int(open(cap_f, "r", encoding="utf-8").read().strip())
+            st = open(st_f, "r", encoding="utf-8").read().strip().lower() if os.path.isfile(st_f) else ""
+            return max(0, min(100, pct)), 1 if st == "charging" else 0
+        except (OSError, ValueError):
+            continue
+    return -1, 0
+
+
+def parse_nmcli_wifi(raw_text):
+    """Parse `nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list` lines."""
+    seen = set()
+    items = []
+    for line in raw_text.splitlines():
+        if not line.strip():
+            continue
+        # Handle escaped colons (\:) in SSIDs cleanly
+        parts = re.split(r"(?<!\\):", line)
+        if len(parts) < 4:
+            continue
+        active = 1 if parts[0].strip().lower() in ("yes", "*") else 0
+        ssid = parts[1].replace("\\:", ":").strip()
+        if not ssid or ssid in seen:
+            continue
+        seen.add(ssid)
+        try:
+            sig = int(parts[2].strip())
+        except ValueError:
+            sig = 0
+        sec = parts[3].strip() or "OPEN"
+        items.append({"ssid": ssid[:60], "signal": sig, "security": sec[:28], "active": active})
+    items.sort(key=lambda x: (-x["active"], -x["signal"], x["ssid"].lower()))
+    return items
+
+
+def list_wifi_networks():
+    if not shutil.which("nmcli"):
+        return []
+    rc, out, _ = run_cmd(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"], timeout=8.0)
+    if rc != 0:
+        return []
+    return parse_nmcli_wifi(out)
+
+
+def get_active_wifi_ssid():
+    if not shutil.which("nmcli"):
+        return ""
+    rc, out, _ = run_cmd(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"], timeout=2.0)
+    if rc != 0:
+        return ""
+    for line in out.splitlines():
+        if line.startswith("yes:"):
+            return line.split(":", 1)[1].replace("\\:", ":").strip()[:60]
+    return ""
+
+
+def connect_wifi(ssid, password=""):
+    if not shutil.which("nmcli"):
+        return False, "nmcli not available"
+    ssid = ssid.strip()
+    if not ssid:
+        return False, "SSID is empty"
+    cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+    if password:
+        cmd.extend(["password", password])
+    rc, out, err = run_cmd(cmd, timeout=20.0)
+    if rc == 0:
+        return True, out.strip()
+    return False, (err or out or "Wi-Fi connection failed").strip()[:140]
+
+
+def _fetch_radio_metadata():
+    """Fetch live str8do.pe Radio now-playing metadata (or top trending track fallback)."""
+    global _RADIO_NOW, _RADIO_STREAM_URL, _RADIO_LAST_FETCH
+    now = time.time()
+    if now - _RADIO_LAST_FETCH < 30.0:
+        return
+    _RADIO_LAST_FETCH = now
+    try:
+        req = urllib.request.Request("https://api.str8do.pe/radio/stations", headers={"User-Agent": "satOS/0.2"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            data = json.loads(r.read().decode("utf-8", errors="replace"))
+        stations = data.get("data", []) if isinstance(data, dict) else []
+        if stations:
+            sid = stations[0].get("id")
+            if sid is not None:
+                req2 = urllib.request.Request(
+                    f"https://api.str8do.pe/radio/stations/{sid}/now", headers={"User-Agent": "satOS/0.2"}
+                )
+                with urllib.request.urlopen(req2, timeout=3) as r2:
+                    nd = json.loads(r2.read().decode("utf-8", errors="replace"))
+                trk = nd.get("track") or nd.get("data") or {}
+                tid = trk.get("id") or nd.get("track_id")
+                title = trk.get("title") or stations[0].get("name") or "str8do.pe Radio"
+                if tid:
+                    _RADIO_NOW = str(title)[:80]
+                    _RADIO_STREAM_URL = f"https://api.str8do.pe/v1/tracks/{tid}/stream"
+                    return
+    except Exception:
+        pass
+
+    # Fallback: latest trending track from str8do.pe API when live station queue is paused
+    try:
+        req = urllib.request.Request(
+            "https://api.str8do.pe/v1/tracks/trending?limit=1", headers={"User-Agent": "satOS/0.2"}
+        )
+        with urllib.request.urlopen(req, timeout=3) as r:
+            data = json.loads(r.read().decode("utf-8", errors="replace"))
+        tracks = data.get("data", []) if isinstance(data, dict) else []
+        if tracks:
+            tid = tracks[0].get("id")
+            title = tracks[0].get("title") or "str8do.pe"
+            if tid:
+                _RADIO_NOW = str(title)[:80]
+                _RADIO_STREAM_URL = f"https://api.str8do.pe/v1/tracks/{tid}/stream"
+                return
+    except Exception:
+        pass
+
+
+def get_radio_state():
+    global _RADIO_PROC
+    with _RADIO_LOCK:
+        playing = 1 if (_RADIO_PROC is not None and _RADIO_PROC.poll() is None) else 0
+        if not playing:
+            _RADIO_PROC = None
+        now_txt = _RADIO_NOW
+    return playing, now_txt
+
+
+def toggle_radio():
+    global _RADIO_PROC
+    with _RADIO_LOCK:
+        if _RADIO_PROC is not None and _RADIO_PROC.poll() is None:
+            _RADIO_PROC.terminate()
+            _RADIO_PROC = None
+            return True, 0
+    _fetch_radio_metadata()
+    with _RADIO_LOCK:
+        url = _RADIO_STREAM_URL
+        if url and shutil.which("mpv"):
+            _RADIO_PROC = subprocess.Popen(
+                ["mpv", "--no-video", "--really-quiet", "--loop=inf", url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, 1
+    # Fallback: open str8do.pe/radio in browser
+    open_url("https://str8do.pe/radio")
+    return True, 0
 
 
 def get_network_state():
@@ -308,9 +489,6 @@ def get_mem_info():
     return f"{used_mb} MB / {total_mb} MB"
 
 
-_WINE_VER_CACHE = None
-
-
 def get_wine_version():
     global _WINE_VER_CACHE
     if _WINE_VER_CACHE is not None:
@@ -327,12 +505,21 @@ def get_wine_version():
 def get_system_status():
     online, ip = get_network_state()
     vol, muted = get_audio_state()
+    bat_pct, bat_chg = get_battery_state()
+    radio_playing, radio_now = get_radio_state()
+    if online and not radio_now and (time.time() - _RADIO_LAST_FETCH >= 30.0):
+        threading.Thread(target=_fetch_radio_metadata, daemon=True).start()
     return {
         "ok": True,
         "online": online,
         "ip": ip,
+        "wifi_ssid": get_active_wifi_ssid() if online else "",
         "volume": vol,
         "muted": muted,
+        "battery_pct": bat_pct,
+        "battery_charging": bat_chg,
+        "radio_playing": radio_playing,
+        "radio_now": radio_now,
         "is_live": 1 if os.path.isdir("/run/live/medium") else 0,
         "kernel": platform.release(),
         "arch": platform.machine(),
@@ -438,9 +625,25 @@ def handle_request(req, expected_token):
         return {"ok": True}
 
     if cmd == "volume":
-        ok = adjust_audio(int(req.get("delta", 0)), bool(req.get("toggle_mute", False)))
+        set_pct = req.get("set")
+        ok = adjust_audio(
+            delta=int(req.get("delta", 0)),
+            toggle_mute=bool(req.get("toggle_mute", False)),
+            set_pct=int(set_pct) if set_pct is not None else None,
+        )
         vol, muted = get_audio_state()
         return {"ok": ok, "volume": vol, "muted": muted}
+
+    if cmd == "wifi_list":
+        return {"ok": True, "items": list_wifi_networks()}
+
+    if cmd == "wifi_connect":
+        ok, msg = connect_wifi(str(req.get("ssid", "")), str(req.get("password", "")))
+        return {"ok": ok, "error": "" if ok else msg}
+
+    if cmd == "radio_toggle":
+        ok, playing = toggle_radio()
+        return {"ok": ok, "radio_playing": playing}
 
     if cmd == "resolution":
         return {"ok": set_resolution(str(req.get("mode", "")))}

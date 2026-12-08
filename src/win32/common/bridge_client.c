@@ -107,7 +107,7 @@ void bridge_json_escape(const char *src, char *dst, size_t dst_sz) {
 int bridge_request(const char *cmd, const char *extra_json_fields, char *out_buf, size_t out_sz) {
     SOCKET s;
     struct sockaddr_in addr;
-    DWORD timeout_ms = 600;
+    DWORD timeout_ms = 1200;
     char req[2048];
     char tok_esc[256];
     int req_len;
@@ -216,7 +216,6 @@ int bridge_json_get_int(const char *json, const char *key, int *out_val) {
     return 1;
 }
 
-/* Parse an array of flat JSON objects under "items":[{...},{...}] */
 static const char *next_object_in_array(const char *p, char *obj_buf, size_t obj_sz) {
     const char *start, *end;
     int depth = 0;
@@ -308,12 +307,18 @@ int bridge_get_status(SatosSysStatus *st) {
     char resp[4096];
     memset(st, 0, sizeof(*st));
     st->volume = 80;
+    st->battery_pct = -1;
     if (!bridge_request("status", NULL, resp, sizeof(resp))) return 0;
     bridge_json_get_int(resp, "online", &st->online);
     bridge_json_get_int(resp, "volume", &st->volume);
     bridge_json_get_int(resp, "muted", &st->muted);
     bridge_json_get_int(resp, "is_live", &st->is_live);
+    bridge_json_get_int(resp, "battery_pct", &st->battery_pct);
+    bridge_json_get_int(resp, "battery_charging", &st->battery_charging);
+    bridge_json_get_int(resp, "radio_playing", &st->radio_playing);
     bridge_json_get_str(resp, "ip", st->ip, sizeof(st->ip));
+    bridge_json_get_str(resp, "wifi_ssid", st->wifi_ssid, sizeof(st->wifi_ssid));
+    bridge_json_get_str(resp, "radio_now", st->radio_now, sizeof(st->radio_now));
     bridge_json_get_str(resp, "kernel", st->kernel, sizeof(st->kernel));
     bridge_json_get_str(resp, "arch", st->arch, sizeof(st->arch));
     bridge_json_get_str(resp, "wine", st->wine_ver, sizeof(st->wine_ver));
@@ -368,6 +373,16 @@ int bridge_set_volume(int delta, int toggle_mute) {
     return bridge_request("volume", body, resp, sizeof(resp));
 }
 
+int bridge_set_volume_abs(int pct) {
+    char body[128];
+    char resp[512];
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    _snprintf(body, sizeof(body) - 1, "\"set\":%d", pct);
+    body[sizeof(body) - 1] = '\0';
+    return bridge_request("volume", body, resp, sizeof(resp));
+}
+
 int bridge_set_resolution(const char *mode) {
     char esc[64];
     char body[128];
@@ -386,4 +401,53 @@ int bridge_power(const char *action) {
     _snprintf(body, sizeof(body) - 1, "\"action\":\"%s\"", esc);
     body[sizeof(body) - 1] = '\0';
     return bridge_request("power", body, resp, sizeof(resp));
+}
+
+int bridge_wifi_list(SatosWifiEntry *items, int max_items) {
+    char resp[16384];
+    char obj[512];
+    const char *p;
+    int count = 0;
+
+    if (!bridge_request("wifi_list", NULL, resp, sizeof(resp))) return 0;
+    p = strstr(resp, "\"items\"");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    if (!p) return 0;
+    p++;
+
+    while (count < max_items && (p = next_object_in_array(p, obj, sizeof(obj))) != NULL) {
+        memset(&items[count], 0, sizeof(SatosWifiEntry));
+        bridge_json_get_str(obj, "ssid", items[count].ssid, sizeof(items[count].ssid));
+        bridge_json_get_int(obj, "signal", &items[count].signal);
+        bridge_json_get_str(obj, "security", items[count].security, sizeof(items[count].security));
+        bridge_json_get_int(obj, "active", &items[count].active);
+        if (items[count].ssid[0]) count++;
+    }
+    return count;
+}
+
+int bridge_wifi_connect(const char *ssid, const char *password, char *err_out, size_t err_sz) {
+    char s_esc[160], p_esc[256], body[512], resp[1024];
+    int ok = 0;
+    bridge_json_escape(ssid, s_esc, sizeof(s_esc));
+    bridge_json_escape(password ? password : "", p_esc, sizeof(p_esc));
+    _snprintf(body, sizeof(body) - 1, "\"ssid\":\"%s\",\"password\":\"%s\"", s_esc, p_esc);
+    body[sizeof(body) - 1] = '\0';
+    if (!bridge_request("wifi_connect", body, resp, sizeof(resp))) {
+        if (err_out && err_sz) strncpy(err_out, "satos-bridge unreachable", err_sz - 1);
+        return 0;
+    }
+    bridge_json_get_int(resp, "ok", &ok);
+    if (!ok && err_out && err_sz) {
+        if (!bridge_json_get_str(resp, "error", err_out, err_sz)) {
+            strncpy(err_out, "Connection failed", err_sz - 1);
+        }
+    }
+    return ok != 0;
+}
+
+int bridge_radio_toggle(void) {
+    char resp[512];
+    return bridge_request("radio_toggle", NULL, resp, sizeof(resp));
 }
