@@ -243,18 +243,18 @@ def get_audio_state():
     vol = 80
     muted = 0
     if shutil.which("pactl"):
-        rc_v, out_v, _ = run_cmd(["pactl", "get-sink-volume", "@DEFAULT_SINK@"])
+        rc_v, out_v, _ = run_cmd(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], timeout=0.5)
         if rc_v == 0:
             m = re.search(r"(\d+)%", out_v)
             if m:
                 vol = min(100, int(m.group(1)))
-        rc_m, out_m, _ = run_cmd(["pactl", "get-sink-mute", "@DEFAULT_SINK@"])
-        if rc_m == 0 and "yes" in out_m.lower():
-            muted = 1
-        return vol, muted
+            rc_m, out_m, _ = run_cmd(["pactl", "get-sink-mute", "@DEFAULT_SINK@"], timeout=0.5)
+            if rc_m == 0 and "yes" in out_m.lower():
+                muted = 1
+            return vol, muted
 
     if shutil.which("amixer"):
-        rc_a, out_a, _ = run_cmd(["amixer", "get", "Master"])
+        rc_a, out_a, _ = run_cmd(["amixer", "get", "Master"], timeout=0.5)
         if rc_a == 0:
             m = re.search(r"\[(\d+)%\]", out_a)
             if m:
@@ -354,12 +354,13 @@ def list_wifi_networks():
 def get_active_wifi_ssid():
     if not shutil.which("nmcli"):
         return ""
-    rc, out, _ = run_cmd(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"], timeout=2.0)
+    rc, out, _ = run_cmd(["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "dev", "status"], timeout=0.5)
     if rc != 0:
         return ""
     for line in out.splitlines():
-        if line.startswith("yes:"):
-            return line.split(":", 1)[1].replace("\\:", ":").strip()[:60]
+        parts = line.split(":", 2)
+        if len(parts) == 3 and parts[0] == "wifi" and parts[1] == "connected":
+            return parts[2].strip()[:60]
     return ""
 
 
