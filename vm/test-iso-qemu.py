@@ -372,16 +372,20 @@ print('ST_EMPTY:', call({'cmd': 'status'})['trash_count'])
 
         # Interactive UI check 3: Live Windows theme switching (XP Lunar, Mizu, Modern Dark) + screenshots!
         for t_id, s_name in [("xp-lunar", "05-theme-xp-lunar"), ("mizu", "06-theme-mizu"), ("modern-dark", "07-theme-modern-dark")]:
-            sw_cmd = (
-                "for p in '[s]atos-control' '[s]atos-store' '[s]atos-setup' '[s]atos-about' '[m]spaint'; do pkill -f \"$p\" 2>/dev/null || true; done; "
-                f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; "
-                "for _ in $(seq 1 20); do DISPLAY=:0 xdotool search --name '^satOS Taskbar$' >/dev/null 2>&1 && break; sleep 0.5; done; "
-                "TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token); "
-                "DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN=\"$TOK\" nohup wine 'C:\\satOS\\satos-control.exe' >/tmp/ctrl-t.log 2>&1 & "
-                "sleep 3.5"
+            ssh_run(
+                args.ssh_port,
+                "for t in 'satOS Control Panel' 'satOS Software Center' 'satOS Setup Wizard' 'About satOS' 'Paint'; do DISPLAY=:0 wmctrl -c \"$t\" 2>/dev/null || true; done; sleep 0.5",
+                timeout=15,
             )
-            rc_t, _, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=40)
-            assert rc_t == 0, f"Theme switch to {t_id} failed: {err_t}"
+            sw_cmd = (
+                f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; "
+                "for _ in $(seq 1 25); do DISPLAY=:0 xdotool search --name '^satOS Taskbar$' >/dev/null 2>&1 && break; sleep 0.5; done; "
+                "TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token); "
+                "DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN=\"$TOK\" nohup wine 'C:\\satOS\\satos-control.exe' </dev/null >/tmp/ctrl-t.log 2>&1 & "
+                "sleep 4"
+            )
+            rc_t, out_t, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=45)
+            assert rc_t == 0, f"Theme switch to {t_id} failed rc={rc_t}: {out_t} {err_t}"
             tshot = capture_shot(qmp_sock, args.out, s_name)
             report["checks"][f"theme_{t_id}_shot"] = tshot
         # Restore default Windows 98 Classic cleanly
