@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <commctrl.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -33,6 +34,8 @@ static char g_pass[64] = "satos";
 
 static HFONT g_font_ui = NULL;
 static HFONT g_font_bold = NULL;
+static SatosTheme g_th;
+static HICON g_ico = NULL;
 static HFONT g_font_title = NULL;
 
 static HWND g_btn_back, g_btn_next, g_btn_cancel;
@@ -171,26 +174,26 @@ static LRESULT CALLBACK setup_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
 
         GetClientRect(hwnd, &rc);
 
-        /* Left branding sidebar */
+        /* Left classic Windows Setup sidebar */
         side.left = 0; side.top = 0; side.right = 150; side.bottom = 312;
-        satos_fill_gradient_v(hdc, &side, RGB(14, 24, 48), RGB(165, 22, 30));
-        satos_draw_emblem(hdc, 46, 36, 56);
+        satos_fill_gradient_v(hdc, &side, g_th.banner_top, g_th.banner_bot);
+        if (g_ico) DrawIconEx(hdc, 59, 44, g_ico, 32, 32, 0, NULL, DI_NORMAL);
         SetBkMode(hdc, TRANSPARENT);
         SelectObject(hdc, g_font_title);
         SetTextColor(hdc, RGB(255, 255, 255));
-        tr.left = 10; tr.top = 108; tr.right = 140; tr.bottom = 136;
-        DrawTextA(hdc, "satOS 0.3", -1, &tr, DT_CENTER | DT_SINGLELINE);
+        tr.left = 10; tr.top = 92; tr.right = 140; tr.bottom = 120;
+        DrawTextA(hdc, "satOS 0.4", -1, &tr, DT_CENTER | DT_SINGLELINE);
         SelectObject(hdc, g_font_ui);
         SetTextColor(hdc, RGB(226, 232, 240));
-        tr.top = 138; tr.bottom = 290;
-        DrawTextA(hdc, "Horizon Edition\r\n\r\nWin32 / Linux\r\nOperating System\r\n\r\nsat.do", -1, &tr, DT_CENTER | DT_WORDBREAK);
+        tr.top = 124; tr.bottom = 290;
+        DrawTextA(hdc, "Setup Wizard\r\n\r\nWin32 / Linux\r\nOperating System", -1, &tr, DT_CENTER | DT_WORDBREAK);
 
         /* Bottom divider */
         rule.left = 0; rule.top = 312; rule.right = rc.right; rule.bottom = 314;
         DrawEdge(hdc, &rule, EDGE_ETCHED, BF_TOP);
 
         /* Page header & body text */
-        SetTextColor(hdc, RGB(0, 0, 0));
+        SetTextColor(hdc, GetSysColor(COLOR_BTNTEXT));
         SelectObject(hdc, g_font_title);
         tr.left = 166; tr.top = 18; tr.right = rc.right - 16; tr.bottom = 48;
         if (g_page == 0) {
@@ -198,7 +201,7 @@ static LRESULT CALLBACK setup_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
             SelectObject(hdc, g_font_ui);
             tr.top = 58; tr.bottom = 295;
             DrawTextA(hdc,
-                "This wizard installs satOS 0.3 (Horizon) onto your computer's hard drive.\r\n\r\n"
+                "This wizard installs satOS 0.4 onto your computer's hard drive.\r\n\r\n"
                 "satOS combines a Debian Linux foundation with Wine 11.0, Mesa 3D/Vulkan, "
                 "and ReactOS Win32 userland so you can run Windows .exe software and Linux "
                 "applications side by side.\r\n\r\n"
@@ -240,7 +243,7 @@ static LRESULT CALLBACK setup_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
             tr.top = 56; tr.bottom = 142;
             DrawTextA(hdc,
                 g_inst_rc == 0
-                ? "satOS 0.3 has been installed cleanly to your hard drive.\r\nRemove your installation media and click Reboot Now to boot satOS."
+                ? "satOS 0.4 has been installed cleanly to your hard drive.\r\nRemove your installation media and click Reboot Now to boot satOS."
                 : "satos-install reported an error. Review the log below.",
                 -1, &tr, DT_LEFT | DT_WORDBREAK);
         }
@@ -286,7 +289,7 @@ static LRESULT CALLBACK setup_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
                     return 0;
                 }
                 _snprintf(warn, sizeof(warn) - 1,
-                          "Erase ALL data on %s (%s) and install satOS 0.3?",
+                          "Erase ALL data on %s (%s) and install satOS 0.4?",
                           g_disks[g_sel_disk].device, g_disks[g_sel_disk].size);
                 warn[sizeof(warn) - 1] = '\0';
                 if (MessageBoxA(hwnd, warn, "Confirm Disk Erase", MB_YESNO | MB_ICONWARNING) != IDYES) {
@@ -321,16 +324,22 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     MSG msg;
 
     (void)hPrev; (void)lpCmd; (void)nShow;
+    InitCommonControls();
     bridge_init();
+    satos_load_theme(&g_th);
+    ExtractIconExA("C:\\satOS\\assets\\ros-setupapi.dll", -54, &g_ico, NULL, 1);
+    if (!g_ico) g_ico = LoadIconA(hInst, MAKEINTRESOURCEA(1));
+
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = setup_wnd_proc;
     wc.hInstance = hInst;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconA(hInst, MAKEINTRESOURCEA(1));
+    wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = "SATOS_SETUP_WIZ";
     RegisterClassA(&wc);
 
-    hwnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "SATOS_SETUP_WIZ", "satOS 0.3 Setup Wizard",
+    hwnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "SATOS_SETUP_WIZ", "satOS Setup Wizard",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
         180, 110, 508, 396, NULL, NULL, hInst, NULL);
 

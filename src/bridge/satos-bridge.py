@@ -56,6 +56,34 @@ def run_cmd(args, timeout=3.0):
         return 1, "", str(exc)
 
 
+def load_theme_module():
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "satos-theme"),
+        "/usr/local/bin/satos-theme",
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            loader = importlib.machinery.SourceFileLoader("satos_theme_mod", p)
+            spec = importlib.util.spec_from_loader("satos_theme_mod", loader)
+            mod = importlib.util.module_from_spec(spec)
+            loader.exec_module(mod)
+            return mod
+    return None
+
+
+def play_system_sound(name):
+    if not re.match(r"^[A-Za-z0-9_-]+$", name or ""):
+        return False
+    for base in ("/opt/satos/media", os.path.expanduser("~/.wine/drive_c/windows/Media")):
+        wav = os.path.join(base, f"{name}.wav")
+        if os.path.isfile(wav):
+            player = shutil.which("paplay") or shutil.which("aplay")
+            if player:
+                subprocess.Popen([player, wav], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                return True
+    return False
+
+
 def load_store_module():
     candidates = [
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "satos-store"),
@@ -849,7 +877,48 @@ def handle_request(req, expected_token):
     if cmd == "trash_move":
         return {"ok": trash_move_desktop_item(str(req.get("name", "")))}
     if cmd == "trash_empty":
-        return {"ok": trash_empty()}
+        ok = trash_empty()
+        if ok:
+            play_system_sound("ReactOS_Recycle")
+        return {"ok": ok}
+    if cmd == "theme_list":
+        tm = load_theme_module()
+        if not tm:
+            return {"ok": False, "items": []}
+        cur = tm.get_current_state().get("theme_id", "win98")
+        items = [
+            {
+                "id": t["id"],
+                "name": t["name"],
+                "family": t["family"],
+                "has_msstyles": 1 if t["msstyles"] else 0,
+                "active": 1 if t["id"] == cur else 0,
+            }
+            for t in tm.all_themes()
+        ]
+        return {"ok": True, "items": items}
+    if cmd == "theme_get":
+        tm = load_theme_module()
+        if not tm:
+            return {"ok": False}
+        st = tm.get_current_state()
+        st["ok"] = True
+        return st
+    if cmd == "theme_apply":
+        tm = load_theme_module()
+        if not tm:
+            return {"ok": False, "message": "satos-theme module unavailable"}
+        tid = str(req.get("id", "")).strip()
+        wp = req.get("wallpaper", None)
+        mode = req.get("mode", None)
+        restart = bool(req.get("restart", True))
+        ok, msg = tm.apply_theme(tid, wallpaper=wp, mode=mode or None, restart_shell=restart)
+        return {"ok": ok, "message": msg}
+    if cmd == "wallpaper_list":
+        tm = load_theme_module()
+        return {"ok": tm is not None, "items": tm.list_wallpapers() if tm else []}
+    if cmd == "sound_play":
+        return {"ok": play_system_sound(str(req.get("name", "")))}
     if cmd == "disks":
         return {"ok": True, "items": list_install_disks()}
     if cmd == "install_start":

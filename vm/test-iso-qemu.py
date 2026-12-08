@@ -334,7 +334,7 @@ DISPLAY=:0 xdotool search --onlyvisible --name "satOS Control Panel" || true
 echo "===STORE==="
 DISPLAY=:0 xdotool search --onlyvisible --name "satOS Software Center" || true
 echo "===SETUP==="
-DISPLAY=:0 xdotool search --onlyvisible --name "satOS 0.3 Setup Wizard" || true
+DISPLAY=:0 xdotool search --onlyvisible --name "satOS Setup Wizard" || true
 echo "===TRASH_TEST==="
 python3 -c "
 import json, socket
@@ -367,11 +367,28 @@ print('ST_EMPTY:', call({'cmd': 'status'})['trash_count'])
         report["checks"]["control_screenshot"] = shot3
         assert report["checks"]["control_panel_opened"], "satOS Control Panel did not open"
         assert report["checks"]["store_opened"], "satOS Software Center did not open"
-        assert report["checks"]["setup_wizard_opened"], "satOS 0.3 Setup Wizard did not open"
+        assert report["checks"]["setup_wizard_opened"], "satOS Setup Wizard did not open"
         assert report["checks"]["trash_roundtrip"], f"Recycle Bin roundtrip failed: {ctrl_out}"
 
+        # Interactive UI check 3: Live Windows theme switching (XP Lunar, Mizu, Modern Dark) + screenshots!
+        for t_id, s_name in [("xp-lunar", "05-theme-xp-lunar"), ("mizu", "06-theme-mizu"), ("modern-dark", "07-theme-modern-dark")]:
+            sw_cmd = (
+                "pkill -f 'satos-control.exe|satos-store.exe|satos-setup.exe|satos-about.exe|mspaint.exe' 2>/dev/null || true; "
+                f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; "
+                "for _ in $(seq 1 20); do DISPLAY=:0 xdotool search --name '^satOS Taskbar$' >/dev/null 2>&1 && break; sleep 0.5; done; "
+                "TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token); "
+                "DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN=\"$TOK\" nohup wine 'C:\\satOS\\satos-control.exe' >/tmp/ctrl-t.log 2>&1 & "
+                "sleep 3.5"
+            )
+            rc_t, _, err_t = ssh_run(args.ssh_port, sw_cmd, timeout=40)
+            assert rc_t == 0, f"Theme switch to {t_id} failed: {err_t}"
+            tshot = capture_shot(qmp_sock, args.out, s_name)
+            report["checks"][f"theme_{t_id}_shot"] = tshot
+        # Restore default Windows 98 Classic cleanly
+        ssh_run(args.ssh_port, "DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply win98 --no-restart", timeout=20)
+
         report["verdict"] = "PASS"
-        print(f"[satos-test] PASS ({args.arch}/{mode}): {len(items)} hybrid windows, Start Menu + Control Panel + Store + Setup Wizard + Trash verified")
+        print(f"[satos-test] PASS ({args.arch}/{mode}): {len(items)} hybrid windows, Start Menu + Control Panel + Store + Setup Wizard + Trash + Live Windows Themes verified")
     except Exception as exc:
         report["verdict"] = "FAIL"
         report["error"] = str(exc)

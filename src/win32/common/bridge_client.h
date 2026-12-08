@@ -46,6 +46,21 @@ typedef struct {
 } SatosBtEntry;
 
 typedef struct {
+    char id[64];
+    char name[96];
+    char family[32];
+    int has_msstyles;
+    int active;
+} SatosThemeEntry;
+
+typedef struct {
+    char id[96];
+    char name[96];
+    char mode[16];
+    char win_path[260];
+} SatosWallpaperEntry;
+
+typedef struct {
     int online;
     int volume;
     int muted;
@@ -96,6 +111,11 @@ int bridge_trash_empty(void);
 int bridge_bt_list(SatosBtEntry *items, int max_items);
 int bridge_bt_connect(const char *mac, char *err_out, size_t err_sz);
 int bridge_update_check(char *out_msg, size_t out_sz);
+
+/* v0.4: Real Windows Themes (.msstyles / Classic) and Wallpaper selector */
+int bridge_theme_list(SatosThemeEntry *items, int max_items);
+int bridge_wallpaper_list(SatosWallpaperEntry *items, int max_items);
+int bridge_theme_apply(const char *theme_id, const char *wallpaper_win_path, const char *mode, char *msg_out, size_t msg_sz);
 
 void bridge_json_escape(const char *src, char *dst, size_t dst_sz);
 int bridge_json_get_str(const char *json, const char *key, char *out, size_t out_sz);

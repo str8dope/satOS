@@ -7,11 +7,18 @@ export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
 export SATOS_BRIDGE_PORT="${SATOS_BRIDGE_PORT:-47320}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+export XCURSOR_THEME="Chicago95_Standard_Cursors"
+export XCURSOR_SIZE=24
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.config/openbox" 2>/dev/null || true
 
 LOG="$HOME/.satos-session.log"
 exec >>"$LOG" 2>&1
 echo "=== satOS session starting $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+
+# Ensure user-writable Openbox config so live Windows theme switching works without root
+if [ ! -f "$HOME/.config/openbox/rc.xml" ] && [ -f /etc/satos/openbox-rc.xml ]; then
+    cp /etc/satos/openbox-rc.xml "$HOME/.config/openbox/rc.xml"
+fi
 
 # Ensure a usable default resolution in virtual displays
 if command -v xrandr >/dev/null 2>&1; then
@@ -21,7 +28,12 @@ if command -v xrandr >/dev/null 2>&1; then
     fi
 fi
 
-xsetroot -solid "#005C62" 2>/dev/null || true
+# Apply classic Windows 95 cursors and clean theme background color
+if [ -f "$HOME/.Xresources" ] && command -v xrdb >/dev/null 2>&1; then
+    xrdb -merge "$HOME/.Xresources" 2>/dev/null || true
+fi
+BG_HEX="$(python3 -c 'import json,os; p=os.path.expanduser("~/.config/satos/theme.json"); print(json.load(open(p))["shell"]["bg"])' 2>/dev/null || echo '#008080')"
+xsetroot -solid "$BG_HEX" -cursor_name left_ptr 2>/dev/null || true
 
 # Start PulseAudio/PipeWire user audio if not already running
 if command -v pipewire >/dev/null 2>&1 && ! pgrep -u "$USER" pipewire >/dev/null 2>&1; then
@@ -36,8 +48,8 @@ fi
 TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
 export SATOS_BRIDGE_TOKEN="$TOKEN"
 
-# Start minimal Openbox stacking window manager
-openbox --config-file /etc/satos/openbox-rc.xml &
+# Start Openbox window manager with user-switchable Windows theme config
+openbox --config-file "$HOME/.config/openbox/rc.xml" &
 OB_PID=$!
 
 # Start Linux <-> Win32 hybrid bridge daemon
@@ -54,11 +66,16 @@ for _ in $(seq 1 30); do
     sleep 0.2
 done
 
-# Initialize / refresh Wine prefix (fast when template is pre-warmed)
+# Initialize / refresh Wine prefix (fast when pre-warmed in squashfs)
 /usr/local/bin/satos-wine-init
 
+# Subtle classic logon sound (non-blocking, silent if no audio hardware)
+if [ -f /opt/satos/media/ReactOS_LogOn.wav ] && command -v paplay >/dev/null 2>&1; then
+    paplay /opt/satos/media/ReactOS_LogOn.wav >/dev/null 2>&1 &
+fi
+
 echo "Launching Win32 satos-shell.exe ..."
-# Supervise Win32 shell; restart automatically if it exits unexpectedly while Openbox lives
+# Supervise Win32 shell; also cleanly restarts when satos-theme switches .msstyles live
 while kill -0 "$OB_PID" 2>/dev/null; do
     wine "C:\\satOS\\satos-shell.exe"
     RC=$?
@@ -66,7 +83,7 @@ while kill -0 "$OB_PID" 2>/dev/null; do
     if ! kill -0 "$OB_PID" 2>/dev/null; then
         break
     fi
-    sleep 1
+    sleep 0.4
 done
 
 kill "$BRIDGE_PID" 2>/dev/null || true

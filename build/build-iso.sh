@@ -8,8 +8,8 @@ set -euo pipefail
 ARCH="amd64"
 WORK="/work"
 SRC="/src"
-VERSION="0.3.0"
-CODENAME="horizon"
+VERSION="0.4.0"
+CODENAME="classic"
 REPACK=0
 
 while [ $# -gt 0 ]; do
@@ -58,20 +58,21 @@ cleanup_mounts() {
 }
 trap cleanup_mounts EXIT
 
-echo "=== [1/7] Building satOS Win32 native userland (i686 MinGW-w64) ==="
+echo "=== [1/7] Fetching ReactOS 0.4.15 userland, icons, .msstyles, fonts & sounds ==="
+bash "$SRC/build/fetch-reactos.sh" --cache "$CACHE" --out "$STAGE/reactos"
+
+echo "=== [2/7] Fetching authentic Windows themes, cursors, wallpapers & real icons ==="
+bash "$SRC/build/fetch-themes.sh" --cache "$CACHE" --reactos "$STAGE/reactos" --out "$STAGE/themes"
+
+echo "=== [3/7] Building satOS Win32 native userland with COMCTL32 v6 manifests & real icons ==="
 WIN32_BUILD="$STAGE/win32-src"
 rm -rf "$WIN32_BUILD"
 cp -a "$SRC/src/win32" "$WIN32_BUILD"
-make -C "$WIN32_BUILD" clean all
+make -C "$WIN32_BUILD" ICON_DIR="$STAGE/themes/win32-icons" clean all
 mkdir -p "$STAGE/win32"
 cp -f "$WIN32_BUILD/bin/"*.exe "$STAGE/win32/"
 ls -la "$STAGE/win32/"
-
-echo "=== [2/7] Generating satOS branding assets ==="
 python3 "$SRC/src/branding/generate_assets.py" --out "$STAGE/assets" --verify
-
-echo "=== [3/7] Fetching ReactOS 0.4.15 open-source Win32 userland ==="
-bash "$SRC/build/fetch-reactos.sh" --cache "$CACHE" --out "$STAGE/reactos"
 
 if [ "$REPACK" -eq 1 ] && [ -d "$ROOTFS/usr/bin" ]; then
     echo "=== [4-5/7] Reusing existing Debian $DEBIAN_SUITE ($ARCH) rootfs (--repack) ==="
@@ -239,18 +240,39 @@ Win32/Linux Operating System - https://sat.do | https://str8do.pe | http://zone.
 Run Windows apps natively: satos-run <app.exe> (or ./app.exe via binfmt_misc)
 EOF
 
-# Payloads in /opt/satos
-mkdir -p "$ROOTFS/opt/satos/win32" "$ROOTFS/opt/satos/reactos" "$ROOTFS/opt/satos/assets"
+# Payloads in /opt/satos (original ReactOS apps, icon DLLs, .msstyles, fonts, wallpapers, sounds)
+mkdir -p "$ROOTFS/opt/satos/win32" "$ROOTFS/opt/satos/reactos" "$ROOTFS/opt/satos/assets" \
+         "$ROOTFS/opt/satos/msstyles" "$ROOTFS/opt/satos/fonts" \
+         "$ROOTFS/opt/satos/wallpapers" "$ROOTFS/opt/satos/media" \
+         "$ROOTFS/usr/share/fonts/truetype/satos-win" \
+         "$ROOTFS/usr/share/themes" "$ROOTFS/usr/share/icons"
 cp -f "$STAGE/win32/"*.exe "$ROOTFS/opt/satos/win32/"
-cp -f "$STAGE/reactos/"* "$ROOTFS/opt/satos/reactos/"
-cp -f "$STAGE/assets/"* "$ROOTFS/opt/satos/assets/"
+cp -f "$STAGE/reactos/"*.exe "$STAGE/reactos/"*.dll "$ROOTFS/opt/satos/reactos/" 2>/dev/null || true
+cp -f "$STAGE/reactos/iconlibs/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || true
+cp -f "$STAGE/themes/eco-icons/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || true
+cp -f "$STAGE/assets/"* "$ROOTFS/opt/satos/assets/" 2>/dev/null || true
+cp -rf "$STAGE/reactos/themes/"* "$ROOTFS/opt/satos/msstyles/" 2>/dev/null || true
+cp -f "$STAGE/reactos/fonts/"*.ttf "$ROOTFS/opt/satos/fonts/" 2>/dev/null || true
+cp -f "$STAGE/reactos/fonts/"*.ttf "$ROOTFS/usr/share/fonts/truetype/satos-win/" 2>/dev/null || true
+cp -f "$STAGE/reactos/wallpapers/"*.bmp "$ROOTFS/opt/satos/wallpapers/" 2>/dev/null || true
+cp -f "$STAGE/themes/wallpapers/"*.bmp "$ROOTFS/opt/satos/wallpapers/" 2>/dev/null || true
+cp -f "$STAGE/reactos/media/"*.wav "$ROOTFS/opt/satos/media/" 2>/dev/null || true
 
-# Bridge, launchers, session scripts, installer
+# Authentic open-source Windows GTK/Openbox themes, icons, and cursors
+cp -rf "$STAGE/themes/themes/"* "$ROOTFS/usr/share/themes/" 2>/dev/null || true
+cp -rf "$STAGE/themes/icons/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
+cp -rf "$STAGE/themes/cursors/"* "$ROOTFS/usr/share/icons/" 2>/dev/null || true
+python3 "$SRC/build/install-openbox-themes.py" \
+    --themes-dir "$ROOTFS/usr/share/themes" \
+    --xbm-src "$ROOTFS/usr/share/themes/Chicago95/openbox-3"
+
+# Bridge, launchers, theme manager, session scripts, installer
 mkdir -p "$ROOTFS/usr/local/lib/satos" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/local/sbin"
 install -m 0755 "$SRC/src/bridge/satos-bridge.py"        "$ROOTFS/usr/local/lib/satos/satos-bridge.py"
 install -m 0755 "$SRC/src/bridge/satos-run"              "$ROOTFS/usr/local/bin/satos-run"
 install -m 0755 "$SRC/src/bridge/satos-eco"              "$ROOTFS/usr/local/bin/satos-eco"
 install -m 0755 "$SRC/src/bridge/satos-store"            "$ROOTFS/usr/local/bin/satos-store"
+install -m 0755 "$SRC/src/bridge/satos-theme"            "$ROOTFS/usr/local/bin/satos-theme"
 install -m 0755 "$SRC/src/bridge/satos-update"           "$ROOTFS/usr/local/bin/satos-update"
 install -m 0755 "$SRC/src/bridge/satos-zone-launcher"    "$ROOTFS/usr/local/bin/satos-zone-launcher"
 install -m 0755 "$SRC/src/session/satos-wine-init"       "$ROOTFS/usr/local/bin/satos-wine-init"
@@ -260,10 +282,8 @@ install -m 0755 "$SRC/src/installer/satos-install"       "$ROOTFS/usr/local/sbin
 ln -sf /usr/local/bin/satos-run "$ROOTFS/usr/local/bin/winexec"
 
 # Openbox + Labwc + XDG + binfmt_misc configs
-mkdir -p "$ROOTFS/etc/satos/labwc" "$ROOTFS/usr/share/themes/satOS-Classic/openbox-3" \
-         "$ROOTFS/usr/share/applications" "$ROOTFS/usr/lib/binfmt.d"
+mkdir -p "$ROOTFS/etc/satos/labwc" "$ROOTFS/usr/share/applications" "$ROOTFS/usr/lib/binfmt.d"
 install -m 0644 "$SRC/src/session/openbox-rc.xml"        "$ROOTFS/etc/satos/openbox-rc.xml"
-install -m 0644 "$SRC/src/session/satos-openbox-themerc" "$ROOTFS/usr/share/themes/satOS-Classic/openbox-3/themerc"
 install -m 0644 "$SRC/src/session/labwc-rc.xml"          "$ROOTFS/etc/satos/labwc/rc.xml"
 install -m 0644 "$SRC/src/session/satos-zone.desktop"    "$ROOTFS/usr/share/applications/satos-zone.desktop"
 install -m 0644 "$SRC/src/session/satos-win32.conf"      "$ROOTFS/usr/lib/binfmt.d/satos-win32.conf"
@@ -307,11 +327,17 @@ plymouth-set-default-theme text || true
 
 # Pre-initialize /home/satos/.wine directly in squashfs so live-boot uses
 # overlayfs copy-on-write (~0 MB RAM) instead of duplicating 1+ GB of DLLs into tmpfs.
+fc-cache -f >/dev/null 2>&1 || true
+rm -f /home/satos/.wine/.satos-v04-applied
 cp -f /opt/satos/win32/*.exe /home/satos/.wine/drive_c/satOS/ 2>/dev/null || true
 cp -f /opt/satos/win32/linux.exe /home/satos/.wine/drive_c/windows/system32/linux.exe 2>/dev/null || true
-cp -f /opt/satos/assets/* /home/satos/.wine/drive_c/satOS/assets/ 2>/dev/null || true
+cp -rf /opt/satos/assets/* /home/satos/.wine/drive_c/satOS/assets/ 2>/dev/null || true
+cp -rf /opt/satos/msstyles/* /home/satos/.wine/drive_c/windows/Resources/Themes/ 2>/dev/null || true
+cp -f /opt/satos/fonts/*.ttf /home/satos/.wine/drive_c/windows/Fonts/ 2>/dev/null || true
+cp -f /opt/satos/wallpapers/*.bmp /home/satos/.wine/drive_c/windows/Web/Wallpaper/ 2>/dev/null || true
+cp -f /opt/satos/media/*.wav /home/satos/.wine/drive_c/windows/Media/ 2>/dev/null || true
 su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/home/satos/.wine /usr/local/bin/satos-wine-init" || true
-chown -R satos:satos /home/satos/.wine 2>/dev/null || true
+chown -R satos:satos /home/satos/.wine /home/satos/.config /home/satos/.icons /home/satos/.gtkrc-2.0 /home/satos/.Xresources 2>/dev/null || true
 
 update-initramfs -u -k all
 apt-get clean

@@ -1,29 +1,34 @@
-# satOS 0.3.0 (Horizon) Release Notes
+# satOS 0.4.0 Release Notes
 
-## Highlights
+**Codename:** Classic
+**Release Type:** Authentic Windows Themes & Original Assets Overhaul
+**Architectures:** `amd64` (Debian 13 `trixie`, BIOS + UEFI) and `i386` (Debian 12 `bookworm`, BIOS)
 
-- **Classic Win32 GUI Installer Wizard (`satos-setup.exe`)**:
-  - 5-step Windows 98/2000-style installer wizard: Welcome -> Target Drive Picker (`lsblk`) -> Hostname & User Account -> Live Progress Bar & Log -> Reboot Now.
-  - Installs GPT (BIOS + UEFI removable) on `amd64` and MBR (BIOS) on `i386` via `satos-install`.
-- **satOS Software Center (`satos-store.exe` + `satos-store`)**:
-  - One-click Win32 app catalog for MSN Gaming Zone, DirectX 9 / corefonts (`winetricks`), DOSBox, RetroArch, VLC, Audacity, GIMP, Geany, 7-Zip, and LibreOffice.
-- **Daily-Driver Win32 Desktop (`satos-shell.exe`)**:
-  - Recycle Bin with empty/full desktop icons, move-to-Trash (`~/.local/share/Trash/files`), and `Empty Recycle Bin`.
-  - Drag-to-reposition desktop icons with persistent positions (`~/.satos-desktop-pos.ini`) + `Reset Icon Layout`.
-  - Inline `F2` / right-click Rename on desktop files and folders.
-  - Dynamic `~/Desktop` scanning with embedded `.exe`/`.ico` icon extraction (`ExtractIconExA`).
-  - Hybrid taskbar tracking both Win32 (`[W]`) and Linux (`[L]`) windows, interactive vertical volume slider, laptop battery indicator, and live `str8do.pe` Radio tray widget.
-- **Bare-Metal Hardware & Gaming Completeness**:
-  - Added `firmware-iwlwifi`, `firmware-realtek`, `firmware-amd-graphics`, `firmware-misc-nonfree`, `bluez`, and `mesa-utils` alongside Mesa OpenGL/Vulkan (`amd64` + `i386` multiarch), `winetricks`, `cabextract`, `mpv`, and Plymouth.
-  - Upgraded `satOS Control Panel` (`satos-control.exe`) with NetworkManager Wi-Fi, BlueZ Bluetooth scanner, Multi-Monitor (`Auto` / `Extend` / `Mirror`) `xrandr` controls, and OTA Update checker (`satos-update`).
-- **Verified E2E on Real KVM/QEMU**:
-  - Verified Legacy BIOS, UEFI (OVMF), GPT/UEFI + MBR/BIOS hard-drive installation, `labwc` Wayland compositor on `amd64`, Mesa OpenGL (`glxinfo`), official signed MSN Gaming Zone `zonesetup.exe`, and ReactOS `sol.exe` + `mspaint.exe` inside Wine 11.0.
+## What's New in 0.4.0
+- **100% Original Open-Source Assets (Zero Procedural Icons or Fake Watermarks)**:
+  - Removed all synthetic GDI box icons, generated grid wallpapers, fake orbital watermarks, and `[W]`/`[L]` taskbar tags.
+  - Bundled original ReactOS 0.4.15 icon libraries (`ros-shell32.dll`, `ros-explorer.exe`, `ros-netshell.dll`, `ros-mmsys.cpl`, `ros-desk.cpl`, `ros-appwiz.cpl`, `ros-setupapi.dll`, `ros-sysdm.cpl`), genuine ReactOS `.ico` resources compiled into every `satos-*.exe` via `windres` (no Wine red wineglass icons), plus real `str8do.pe/favicon.ico` and official MSN Gaming Zone icon extracted from `zonesetup.exe`.
+  - Bundled genuine Windows-compatible TrueType fonts from ReactOS (`Tahoma`, `Tahoma Bold`, `MS Sans Serif`, `Marlett`, `Arial`, `Verdana`, `Courier New`, `Times New Roman`, `Trebuchet MS`) for both Wine and Linux/Openbox/GTK.
+  - Bundled original ReactOS system sounds (`ReactOS_LogOn.wav`, `ReactOS_Recycle.wav`, `ReactOS_Notify.wav`, `ReactOS_Critical_Stop.wav`).
+- **Authentic Windows Theme Engine (`satos-theme`) & Live Switching**:
+  - **13 built-in Windows themes**:
+    - Classic: *Windows 98 Classic* (default), *Windows 95 Standard*, *Windows 2000 Professional*, *Rainy Day*, *Spruce*, *High Contrast Black*
+    - Real compiled `.msstyles` via native Wine `uxtheme.dll`: *Windows XP Lunar (Blue)*, *Windows XP Olive Green*, *Windows XP Silver*, *Windows XP Royale / Lautus*, *ReactOS Mizu (Aquatic Blue)*, *Windows Modern (Light)*, *Windows Modern (Dark)*
+  - **Drop-in custom `.msstyles` support**: drop any Windows XP `.msstyles` into `C:\windows\Resources\Themes\<Name>\` and satOS discovers and applies it automatically.
+  - **Synchronized Linux + Win32 Chrome**: `Chicago95` (GPL/MIT) Openbox/GTK2/GTK3 themes, Windows 95 cursors, Linux icon theme, and 12 classic tiled wallpapers (`Bubbles`, `Blue Rivets`, `Black Thatch`, `Carved Stone`, `Waves`, etc.), plus `B00merang` (GPLv3) Windows XP & Windows 10 Dark themes, and official ReactOS `Mizu` wallpapers.
+  - **Native `COMCTL32 v6` Manifests + `uxtheme.dll` Shell Drawing**: Every satOS Win32 app embeds a v6 Common Controls manifest so Wine's `uxtheme.dll` themes all controls natively, and `satos-shell.exe` renders `TaskBar`, `Start::Button`, `TaskBand::Toolbar`, and `TrayNotify` directly via `uxtheme.dll`.
+  - **Display Properties & Control Panel Theme/Wallpaper Picker**: Switch themes and wallpapers live with one click, no reboot required.
 
-## Flashing to a USB Drive
+## Release Artifacts
+- `satos-0.4.0-amd64.iso` -- Hybrid BIOS + UEFI bootable Live + Installer ISO
+- `satos-0.4.0-i386.iso` -- 32-bit PAE BIOS bootable Live + Installer ISO
+- `SHA256SUMS` -- Cryptographic checksums for all artifacts
 
-- **Linux / macOS**:
-  ```bash
-  sudo dd if=satos-0.3.0-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
-  ```
-- **Windows**: Write with Rufus (DD Image mode) or copy onto a Ventoy USB stick.
-- Default live credentials: user `satos` / password `satos` (auto-logs in on TTY1 into the Win32 desktop).
+## Live Credentials
+- Live user: `satos` / `satos` (auto-login on `tty1`, passwordless `sudo`)
+- Root: `root` / `satos`
+
+## Verification Matrix (KVM/QEMU E2E)
+- `satos-0.4.0-amd64.iso` live BIOS & UEFI (OVMF): Windows 98 Classic default desktop, Start Menu, Control Panel, Software Center, Setup Wizard, Recycle Bin, plus live switching to XP Lunar, Mizu, and Modern Dark visually verified.
+- `satos-0.4.0-i386.iso` live BIOS & MBR disk install+boot (`ISO` detached).
+- `satos-0.4.0-amd64.iso` GPT+UEFI disk install+boot (`ISO` detached) + Mesa 3D, `labwc` Wayland, ReactOS Solitaire, and live MSN Gaming Zone (`zonesetup.exe`) verified.

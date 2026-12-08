@@ -18,19 +18,19 @@
     <monitor>Primary</monitor>
   </placement>
   <theme>
-    <name>satOS-Classic</name>
+    <name>satOS-Win98</name>
     <titleLayout>NLIMC</titleLayout>
     <keepBorder>yes</keepBorder>
     <animateIconify>no</animateIconify>
     <font place="ActiveWindow">
-      <name>DejaVu Sans</name>
-      <size>9</size>
+      <name>Tahoma</name>
+      <size>8</size>
       <weight>Bold</weight>
       <slant>Normal</slant>
     </font>
     <font place="InactiveWindow">
-      <name>DejaVu Sans</name>
-      <size>9</size>
+      <name>Tahoma</name>
+      <size>8</size>
       <weight>Bold</weight>
       <slant>Normal</slant>
     </font>

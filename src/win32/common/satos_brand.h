@@ -2,223 +2,193 @@
 #define SATOS_BRAND_H
 
 #include <windows.h>
+#include <shellapi.h>
+#include <string.h>
+#include <ctype.h>
 
 #define SATOS_NAME         "satOS"
-#define SATOS_VERSION      "0.3.0"
-#define SATOS_CODENAME     "Horizon"
-#define SATOS_TITLE_SHORT  "satOS 0.3"
-#define SATOS_TAGLINE      "Win32/Linux Operating System - sat.do"
+#define SATOS_VERSION      "0.4.0"
+#define SATOS_CODENAME     "Classic"
+#define SATOS_TITLE_SHORT  "satOS 0.4"
+#define SATOS_TAGLINE      "Win32/Linux Operating System"
 
 #define WM_SATOS_THEME_CHANGED (WM_APP + 42)
 #define WM_SATOS_OPEN_RUN      (WM_APP + 43)
 
-static inline void satos_draw_emblem(HDC hdc, int x, int y, int sz) {
-    int half = sz / 2;
-    int gap = (sz >= 24) ? 2 : 1;
-    COLORREF c_tl = RGB(231, 30, 37);   /* sat.do crimson */
-    COLORREF c_tr = RGB(0, 174, 239);   /* cyan */
-    COLORREF c_bl = RGB(245, 196, 0);   /* gold */
-    COLORREF c_br = RGB(34, 197, 94);   /* emerald */
-    RECT r;
-    HBRUSH br;
+/* Authentic icon slots backed by original ReactOS icon DLLs & real .ico files */
+enum SatosIconId {
+    ICO_COMPUTER = 0,
+    ICO_DOCUMENTS,
+    ICO_RECYCLE_EMPTY,
+    ICO_RECYCLE_FULL,
+    ICO_CONTROL,
+    ICO_DISPLAY,
+    ICO_STORE,
+    ICO_SETUP,
+    ICO_ZONE,
+    ICO_STR8DOPE,
+    ICO_RADIO,
+    ICO_TV,
+    ICO_WEB,
+    ICO_TERMINAL,
+    ICO_PAINT,
+    ICO_FOLDER,
+    ICO_FILE_TXT,
+    ICO_APP_GENERIC,
+    ICO_PROGRAMS,
+    ICO_RUN,
+    ICO_INFO,
+    ICO_REBOOT,
+    ICO_SHUTDOWN,
+    ICO_DESKTOP,
+    ICO_NET_ON,
+    ICO_NET_OFF,
+    ICO_VOL_ON,
+    ICO_VOL_MUTE,
+    ICO_START,
+    ICO_CALC,
+    ICO_NOTEPAD,
+    ICO_SOL,
+    ICO_WINMINE,
+    ICO_TASKMGR,
+    ICO_COUNT
+};
 
-    r.left = x; r.top = y; r.right = x + half - gap / 2; r.bottom = y + half - gap / 2;
-    br = CreateSolidBrush(c_tl); FillRect(hdc, &r, br); DeleteObject(br);
+typedef struct {
+    HICON large_ico[ICO_COUNT];
+    HICON small_ico[ICO_COUNT];
+} SatosIconCache;
 
-    r.left = x + half + (gap + 1) / 2; r.top = y; r.right = x + sz; r.bottom = y + half - gap / 2;
-    br = CreateSolidBrush(c_tr); FillRect(hdc, &r, br); DeleteObject(br);
-
-    r.left = x; r.top = y + half + (gap + 1) / 2; r.right = x + half - gap / 2; r.bottom = y + sz;
-    br = CreateSolidBrush(c_bl); FillRect(hdc, &r, br); DeleteObject(br);
-
-    r.left = x + half + (gap + 1) / 2; r.top = y + half + (gap + 1) / 2; r.right = x + sz; r.bottom = y + sz;
-    br = CreateSolidBrush(c_br); FillRect(hdc, &r, br); DeleteObject(br);
+static inline int satos_stristr(const char *hay, const char *needle) {
+    size_t nlen = strlen(needle);
+    if (!hay || !needle || nlen == 0) return 0;
+    for (; *hay; hay++) {
+        size_t i = 0;
+        while (i < nlen && hay[i] && tolower((unsigned char)hay[i]) == tolower((unsigned char)needle[i])) {
+            i++;
+        }
+        if (i == nlen) return 1;
+    }
+    return 0;
 }
 
-/* Crisp 32x32 procedural classic icons for desktop shortcuts & user files */
-static inline void satos_draw_desktop_icon(HDC hdc, int x, int y, int kind) {
-    RECT r;
-    HBRUSH br;
-    HPEN pen, oldp;
-
-    switch (kind) {
-    case 0: /* My Computer */
-        r.left = x + 3; r.top = y + 2; r.right = x + 29; r.bottom = y + 22;
-        br = CreateSolidBrush(RGB(212, 208, 200)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 6; r.top = y + 5; r.right = x + 26; r.bottom = y + 19;
-        br = CreateSolidBrush(RGB(14, 78, 120)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 11; r.top = y + 22; r.right = x + 21; r.bottom = y + 26;
-        br = CreateSolidBrush(RGB(160, 160, 160)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 6; r.top = y + 26; r.right = x + 26; r.bottom = y + 30;
-        br = CreateSolidBrush(RGB(212, 208, 200)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        break;
-    case 1: /* MSN Gaming Zone */
-        r.left = x + 2; r.top = y + 2; r.right = x + 30; r.bottom = y + 30;
-        br = CreateSolidBrush(RGB(16, 48, 118)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        pen = CreatePen(PS_SOLID, 3, RGB(255, 204, 0));
-        oldp = (HPEN)SelectObject(hdc, pen);
-        MoveToEx(hdc, x + 8, y + 9, NULL);
-        LineTo(hdc, x + 23, y + 9);
-        LineTo(hdc, x + 8, y + 23);
-        LineTo(hdc, x + 23, y + 23);
-        SelectObject(hdc, oldp);
-        DeleteObject(pen);
-        break;
-    case 2: /* str8do.pe Music */
-        r.left = x + 2; r.top = y + 2; r.right = x + 30; r.bottom = y + 30;
-        br = CreateSolidBrush(RGB(18, 18, 22)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 5; r.top = y + 5; r.right = x + 27; r.bottom = y + 27;
-        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 12; r.top = y + 9; r.right = x + 15; r.bottom = y + 22;
-        br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 12; r.top = y + 9; r.right = x + 22; r.bottom = y + 12;
-        br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 9; r.top = y + 19; r.right = x + 15; r.bottom = y + 24;
-        br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 3: /* sat.do */
-        r.left = x + 2; r.top = y + 2; r.right = x + 30; r.bottom = y + 30;
-        br = CreateSolidBrush(RGB(16, 22, 34)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        satos_draw_emblem(hdc, x + 6, y + 6, 20);
-        break;
-    case 4: /* Paint (ReactOS) */
-        r.left = x + 3; r.top = y + 3; r.right = x + 29; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(245, 240, 220)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 7; r.top = y + 7; r.right = x + 14; r.bottom = y + 14;
-        br = CreateSolidBrush(RGB(220, 40, 40)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 17; r.top = y + 7; r.right = x + 24; r.bottom = y + 14;
-        br = CreateSolidBrush(RGB(40, 120, 220)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 7; r.top = y + 17; r.right = x + 14; r.bottom = y + 24;
-        br = CreateSolidBrush(RGB(240, 190, 20)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 17; r.top = y + 17; r.right = x + 24; r.bottom = y + 24;
-        br = CreateSolidBrush(RGB(40, 180, 75)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 5: /* Linux Terminal */
-        r.left = x + 2; r.top = y + 4; r.right = x + 30; r.bottom = y + 28;
-        br = CreateSolidBrush(RGB(14, 18, 20)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_SUNKEN, BF_RECT);
-        pen = CreatePen(PS_SOLID, 2, RGB(74, 222, 128));
-        oldp = (HPEN)SelectObject(hdc, pen);
-        MoveToEx(hdc, x + 7, y + 10, NULL);
-        LineTo(hdc, x + 13, y + 15);
-        LineTo(hdc, x + 7, y + 20);
-        MoveToEx(hdc, x + 16, y + 20, NULL);
-        LineTo(hdc, x + 24, y + 20);
-        SelectObject(hdc, oldp);
-        DeleteObject(pen);
-        break;
-    case 6: /* Control Panel */
-        r.left = x + 3; r.top = y + 3; r.right = x + 29; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(212, 208, 200)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 7; r.top = y + 8; r.right = x + 25; r.bottom = y + 13;
-        br = CreateSolidBrush(RGB(10, 36, 106)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 7; r.top = y + 17; r.right = x + 25; r.bottom = y + 22;
-        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 8: /* str8do.pe Radio */
-        r.left = x + 2; r.top = y + 4; r.right = x + 30; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(26, 28, 36)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 5; r.top = y + 8; r.right = x + 27; r.bottom = y + 14;
-        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 6; r.top = y + 17; r.right = x + 18; r.bottom = y + 25;
-        br = CreateSolidBrush(RGB(96, 104, 118)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 21; r.top = y + 18; r.right = x + 26; r.bottom = y + 23;
-        br = CreateSolidBrush(RGB(245, 196, 0)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 9: /* str8do.pe TV */
-        r.left = x + 2; r.top = y + 4; r.right = x + 30; r.bottom = y + 27;
-        br = CreateSolidBrush(RGB(44, 48, 56)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 5; r.top = y + 7; r.right = x + 23; r.bottom = y + 23;
-        br = CreateSolidBrush(RGB(14, 14, 20)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 7; r.top = y + 10; r.right = x + 21; r.bottom = y + 15;
-        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 7; r.top = y + 16; r.right = x + 21; r.bottom = y + 20;
-        br = CreateSolidBrush(RGB(0, 174, 239)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 25; r.top = y + 9; r.right = x + 28; r.bottom = y + 12;
-        br = CreateSolidBrush(RGB(220, 220, 220)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 25; r.top = y + 14; r.right = x + 28; r.bottom = y + 17;
-        br = CreateSolidBrush(RGB(220, 220, 220)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 10: /* User Folder (classic yellow) */
-        r.left = x + 3; r.top = y + 5; r.right = x + 15; r.bottom = y + 10;
-        br = CreateSolidBrush(RGB(235, 198, 72)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_TOP | BF_LEFT | BF_RIGHT);
-        r.left = x + 3; r.top = y + 9; r.right = x + 29; r.bottom = y + 28;
-        br = CreateSolidBrush(RGB(246, 212, 92)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        break;
-    case 11: /* Generic Win32 .exe Application */
-        r.left = x + 3; r.top = y + 4; r.right = x + 29; r.bottom = y + 28;
-        br = CreateSolidBrush(RGB(212, 208, 200)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 5; r.top = y + 6; r.right = x + 27; r.bottom = y + 11;
-        br = CreateSolidBrush(RGB(10, 36, 106)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 6; r.top = y + 13; r.right = x + 26; r.bottom = y + 25;
-        br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 12: /* Document / Text File */
-        r.left = x + 5; r.top = y + 3; r.right = x + 27; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(252, 252, 250)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 9; r.top = y + 9; r.right = x + 23; r.bottom = y + 11;
-        br = CreateSolidBrush(RGB(80, 96, 120)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 9; r.top = y + 14; r.right = x + 23; r.bottom = y + 16;
-        br = CreateSolidBrush(RGB(120, 130, 145)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 9; r.top = y + 19; r.right = x + 19; r.bottom = y + 21;
-        br = CreateSolidBrush(RGB(120, 130, 145)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 14: /* Recycle Bin (Empty) */
-    case 15: /* Recycle Bin (Full) */
-        r.left = x + 6; r.top = y + 8; r.right = x + 26; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(196, 204, 212)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 4; r.top = y + 5; r.right = x + 28; r.bottom = y + 9;
-        br = CreateSolidBrush(RGB(172, 180, 188)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        if (kind == 15) {
-            r.left = x + 9; r.top = y + 2; r.right = x + 22; r.bottom = y + 7;
-            br = CreateSolidBrush(RGB(250, 250, 240)); FillRect(hdc, &r, br); DeleteObject(br);
+static inline void satos_load_ico_pair(const char *path, int res_id, HICON *out_large, HICON *out_small) {
+    HICON hl = NULL, hs = NULL;
+    if (path && path[0]) {
+        size_t len = strlen(path);
+        if (len > 4 && _stricmp(path + len - 4, ".ico") == 0) {
+            hl = (HICON)LoadImageA(NULL, path, IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
+            hs = (HICON)LoadImageA(NULL, path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
+        } else {
+            ExtractIconExA(path, res_id, &hl, &hs, 1);
         }
-        r.left = x + 10; r.top = y + 12; r.right = x + 13; r.bottom = y + 25;
-        br = CreateSolidBrush(RGB(34, 150, 84)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 15; r.top = y + 12; r.right = x + 18; r.bottom = y + 25;
-        br = CreateSolidBrush(RGB(34, 150, 84)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 20; r.top = y + 12; r.right = x + 23; r.bottom = y + 25;
-        br = CreateSolidBrush(RGB(34, 150, 84)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
-    case 16: /* satOS Software Center */
-        r.left = x + 4; r.top = y + 8; r.right = x + 28; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(18, 42, 86)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        pen = CreatePen(PS_SOLID, 2, RGB(212, 208, 200));
-        oldp = (HPEN)SelectObject(hdc, pen);
-        MoveToEx(hdc, x + 11, y + 8, NULL);
-        LineTo(hdc, x + 11, y + 3);
-        LineTo(hdc, x + 21, y + 3);
-        LineTo(hdc, x + 21, y + 8);
-        SelectObject(hdc, oldp);
-        DeleteObject(pen);
-        satos_draw_emblem(hdc, x + 10, y + 13, 12);
-        break;
-    default: /* Install satOS */
-        r.left = x + 3; r.top = y + 3; r.right = x + 29; r.bottom = y + 29;
-        br = CreateSolidBrush(RGB(200, 212, 224)); FillRect(hdc, &r, br); DeleteObject(br);
-        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 8; r.top = y + 8; r.right = x + 24; r.bottom = y + 24;
-        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 13; r.top = y + 13; r.right = x + 19; r.bottom = y + 19;
-        br = CreateSolidBrush(RGB(240, 240, 240)); FillRect(hdc, &r, br); DeleteObject(br);
-        break;
     }
+    if (hl && !hs) hs = CopyIcon(hl);
+    if (hs && !hl) hl = CopyIcon(hs);
+    if (hl) *out_large = hl;
+    if (hs) *out_small = hs;
+}
+
+static inline void satos_load_with_fallback(
+    SatosIconCache *c, int slot,
+    const char *p1, int id1,
+    const char *p2, int id2
+) {
+    c->large_ico[slot] = NULL;
+    c->small_ico[slot] = NULL;
+    satos_load_ico_pair(p1, id1, &c->large_ico[slot], &c->small_ico[slot]);
+    if (!c->large_ico[slot] && p2) {
+        satos_load_ico_pair(p2, id2, &c->large_ico[slot], &c->small_ico[slot]);
+    }
+    if (!c->large_ico[slot]) {
+        c->large_ico[slot] = CopyIcon(LoadIconA(NULL, IDI_APPLICATION));
+        c->small_ico[slot] = CopyIcon(LoadIconA(NULL, IDI_APPLICATION));
+    }
+}
+
+static inline void satos_icons_init(SatosIconCache *c) {
+    const char *S32 = "C:\\satOS\\assets\\ros-shell32.dll";
+    const char *EXP = "C:\\satOS\\assets\\ros-explorer.exe";
+    const char *NET = "C:\\satOS\\assets\\ros-netshell.dll";
+    const char *MMS = "C:\\satOS\\assets\\ros-mmsys.cpl";
+    const char *DSK = "C:\\satOS\\assets\\ros-desk.cpl";
+    const char *APW = "C:\\satOS\\assets\\ros-appwiz.cpl";
+    const char *SUP = "C:\\satOS\\assets\\ros-setupapi.dll";
+    const char *W32 = "shell32.dll";
+
+    memset(c, 0, sizeof(*c));
+    /* Negative numbers in ExtractIconExA address exact Win32 RT_GROUP_ICON resource IDs */
+    satos_load_with_fallback(c, ICO_COMPUTER,      S32, -16,   W32, -16);
+    satos_load_with_fallback(c, ICO_DOCUMENTS,     S32, -235,  S32, -4);
+    satos_load_with_fallback(c, ICO_RECYCLE_EMPTY, S32, -32,   W32, -32);
+    satos_load_with_fallback(c, ICO_RECYCLE_FULL,  S32, -33,   W32, -33);
+    satos_load_with_fallback(c, ICO_CONTROL,       S32, -22,   W32, -22);
+    satos_load_with_fallback(c, ICO_DISPLAY,       DSK, -100,  S32, -35);
+    satos_load_with_fallback(c, ICO_STORE,         APW, -1500, S32, -271);
+    satos_load_with_fallback(c, ICO_SETUP,         SUP, -54,   S32, -271);
+    satos_load_with_fallback(c, ICO_ZONE,          "C:\\satOS\\assets\\zone.ico", 0, MMS, -4361);
+    satos_load_with_fallback(c, ICO_STR8DOPE,      "C:\\satOS\\assets\\str8dope.ico", 0, MMS, -3007);
+    satos_load_with_fallback(c, ICO_RADIO,         MMS, -3007, S32, -41);
+    satos_load_with_fallback(c, ICO_TV,            S32, -224,  MMS, -4364);
+    satos_load_with_fallback(c, ICO_WEB,           S32, -14,   EXP, -253);
+    satos_load_with_fallback(c, ICO_TERMINAL,      "C:\\satOS\\reactos\\ros-cmd.exe", 0, S32, -3);
+    satos_load_with_fallback(c, ICO_PAINT,         "C:\\satOS\\reactos\\mspaint.exe", 0, S32, -250);
+    satos_load_with_fallback(c, ICO_FOLDER,        S32, -4,    W32, -4);
+    satos_load_with_fallback(c, ICO_FILE_TXT,      S32, -152,  S32, -1);
+    satos_load_with_fallback(c, ICO_APP_GENERIC,   S32, -3,    W32, -3);
+    satos_load_with_fallback(c, ICO_PROGRAMS,      S32, -20,   W32, -20);
+    satos_load_with_fallback(c, ICO_RUN,           S32, -177,  S32, -25);
+    satos_load_with_fallback(c, ICO_INFO,          S32, -1001, S32, -24);
+    satos_load_with_fallback(c, ICO_REBOOT,        S32, -45,   W32, -45);
+    satos_load_with_fallback(c, ICO_SHUTDOWN,      S32, -28,   W32, -28);
+    satos_load_with_fallback(c, ICO_DESKTOP,       S32, -35,   W32, -35);
+    satos_load_with_fallback(c, ICO_NET_ON,        NET, -109,  S32, -18);
+    satos_load_with_fallback(c, ICO_NET_OFF,       NET, -106,  S32, -11);
+    satos_load_with_fallback(c, ICO_VOL_ON,        MMS, -3004, S32, -41);
+    satos_load_with_fallback(c, ICO_VOL_MUTE,      MMS, -4390, S32, -200);
+    satos_load_with_fallback(c, ICO_START,         EXP, -100,  S32, -16);
+    satos_load_with_fallback(c, ICO_CALC,          "C:\\satOS\\reactos\\calc.exe", 0, S32, -3);
+    satos_load_with_fallback(c, ICO_NOTEPAD,       "C:\\satOS\\reactos\\notepad.exe", 0, S32, -152);
+    satos_load_with_fallback(c, ICO_SOL,           "C:\\satOS\\reactos\\sol.exe", 0, MMS, -4361);
+    satos_load_with_fallback(c, ICO_WINMINE,       "C:\\satOS\\reactos\\winmine.exe", 0, MMS, -4361);
+    satos_load_with_fallback(c, ICO_TASKMGR,       "C:\\satOS\\reactos\\taskmgr.exe", 0, S32, -3);
+}
+
+static inline void satos_icons_free(SatosIconCache *c) {
+    int i;
+    for (i = 0; i < ICO_COUNT; i++) {
+        if (c->large_ico[i]) DestroyIcon(c->large_ico[i]);
+        if (c->small_ico[i]) DestroyIcon(c->small_ico[i]);
+        c->large_ico[i] = NULL;
+        c->small_ico[i] = NULL;
+    }
+}
+
+static inline HICON satos_icon_for_window(const SatosIconCache *c, const char *title) {
+    if (satos_stristr(title, "paint")) return c->small_ico[ICO_PAINT];
+    if (satos_stristr(title, "solitaire") || satos_stristr(title, "spider")) return c->small_ico[ICO_SOL];
+    if (satos_stristr(title, "minesweeper") || satos_stristr(title, "wine mine")) return c->small_ico[ICO_WINMINE];
+    if (satos_stristr(title, "calc")) return c->small_ico[ICO_CALC];
+    if (satos_stristr(title, "notepad") || satos_stristr(title, "wordpad")) return c->small_ico[ICO_NOTEPAD];
+    if (satos_stristr(title, "task manager")) return c->small_ico[ICO_TASKMGR];
+    if (satos_stristr(title, "terminal") || satos_stristr(title, "xterm") || satos_stristr(title, "command prompt") || satos_stristr(title, "bash")) return c->small_ico[ICO_TERMINAL];
+    if (satos_stristr(title, "firefox") || satos_stristr(title, "mozilla")) return c->small_ico[ICO_WEB];
+    if (satos_stristr(title, "pcmanfm") || satos_stristr(title, "file") || satos_stristr(title, "home") || satos_stristr(title, "desktop")) return c->small_ico[ICO_FOLDER];
+    if (satos_stristr(title, "control panel") || satos_stristr(title, "display")) return c->small_ico[ICO_DISPLAY];
+    if (satos_stristr(title, "software center")) return c->small_ico[ICO_STORE];
+    if (satos_stristr(title, "setup")) return c->small_ico[ICO_SETUP];
+    if (satos_stristr(title, "gaming zone") || satos_stristr(title, "zone")) return c->small_ico[ICO_ZONE];
+    if (satos_stristr(title, "about")) return c->small_ico[ICO_INFO];
+    if (satos_stristr(title, "run")) return c->small_ico[ICO_RUN];
+    return c->small_ico[ICO_APP_GENERIC];
+}
+
+static inline HFONT satos_create_ui_font(int pt_height, int weight) {
+    return CreateFontA(
+        pt_height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Tahoma"
+    );
 }
 
 #endif /* SATOS_BRAND_H */

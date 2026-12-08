@@ -30,6 +30,7 @@ jobs:
           for f in \
             build/build-iso.sh \
             build/fetch-reactos.sh \
+            build/fetch-themes.sh \
             src/bridge/satos-run \
             src/bridge/satos-zone-launcher \
             src/bridge/satos-update \
@@ -41,6 +42,7 @@ jobs:
             bash -n "$f"
             echo "OK $f"
           done
+          python3 build/install-openbox-themes.py --themes-dir /tmp/satos-ci-ob-themes
 
       - name: Run satos-bridge unit tests
         run: python3 -m unittest discover -s src/bridge -p "test_*.py" -v

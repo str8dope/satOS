@@ -635,3 +635,73 @@ int bridge_update_check(char *out_msg, size_t out_sz) {
     }
     return ok != 0;
 }
+
+int bridge_theme_list(SatosThemeEntry *items, int max_items) {
+    char resp[16384];
+    char obj[512];
+    const char *p;
+    int count = 0;
+
+    if (!bridge_request("theme_list", NULL, resp, sizeof(resp))) return 0;
+    p = strstr(resp, "\"items\"");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    if (!p) return 0;
+    p++;
+
+    while (count < max_items && (p = next_object_in_array(p, obj, sizeof(obj))) != NULL) {
+        memset(&items[count], 0, sizeof(SatosThemeEntry));
+        bridge_json_get_str(obj, "id", items[count].id, sizeof(items[count].id));
+        bridge_json_get_str(obj, "name", items[count].name, sizeof(items[count].name));
+        bridge_json_get_str(obj, "family", items[count].family, sizeof(items[count].family));
+        bridge_json_get_int(obj, "has_msstyles", &items[count].has_msstyles);
+        bridge_json_get_int(obj, "active", &items[count].active);
+        if (items[count].id[0]) count++;
+    }
+    return count;
+}
+
+int bridge_wallpaper_list(SatosWallpaperEntry *items, int max_items) {
+    char resp[16384];
+    char obj[640];
+    const char *p;
+    int count = 0;
+
+    if (!bridge_request("wallpaper_list", NULL, resp, sizeof(resp))) return 0;
+    p = strstr(resp, "\"items\"");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    if (!p) return 0;
+    p++;
+
+    while (count < max_items && (p = next_object_in_array(p, obj, sizeof(obj))) != NULL) {
+        memset(&items[count], 0, sizeof(SatosWallpaperEntry));
+        bridge_json_get_str(obj, "id", items[count].id, sizeof(items[count].id));
+        bridge_json_get_str(obj, "name", items[count].name, sizeof(items[count].name));
+        bridge_json_get_str(obj, "mode", items[count].mode, sizeof(items[count].mode));
+        bridge_json_get_str(obj, "win_path", items[count].win_path, sizeof(items[count].win_path));
+        if (items[count].name[0]) count++;
+    }
+    return count;
+}
+
+int bridge_theme_apply(const char *theme_id, const char *wallpaper_win_path, const char *mode, char *msg_out, size_t msg_sz) {
+    char e_id[128], e_wp[512], e_mode[32], body[768], resp[1024];
+    int ok = 0;
+    bridge_json_escape(theme_id ? theme_id : "win98", e_id, sizeof(e_id));
+    if (wallpaper_win_path != NULL) {
+        bridge_json_escape(wallpaper_win_path, e_wp, sizeof(e_wp));
+        bridge_json_escape(mode ? mode : "", e_mode, sizeof(e_mode));
+        _snprintf(body, sizeof(body) - 1, "\"id\":\"%s\",\"wallpaper\":\"%s\",\"mode\":\"%s\"", e_id, e_wp, e_mode);
+    } else {
+        _snprintf(body, sizeof(body) - 1, "\"id\":\"%s\"", e_id);
+    }
+    body[sizeof(body) - 1] = '\0';
+    if (!bridge_request("theme_apply", body, resp, sizeof(resp))) return 0;
+    bridge_json_get_int(resp, "ok", &ok);
+    if (msg_out && msg_sz) {
+        msg_out[0] = '\0';
+        bridge_json_get_str(resp, "message", msg_out, msg_sz);
+    }
+    return ok != 0;
+}

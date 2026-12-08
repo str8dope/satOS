@@ -1,0 +1,1185 @@
+#!/usr/bin/env python3
+"""satos-theme: Authentic Windows theme, .msstyles, Openbox, GTK, and wallpaper manager.
+
+Applies synchronized Windows Classic (95/98/2000/Rainy Day/Spruce/High Contrast)
+and real Win32 .msstyles visual styles (ReactOS Lunar, Lautus, Mizu, Modern Light/Dark,
+plus any user-installed .msstyles in C:\\windows\\Resources\\Themes\\) across:
+  - Wine uxtheme.dll (HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager)
+  - Wine Win32 system colors (HKCU\\Control Panel\\Colors) & Desktop wallpaper
+  - Openbox window manager (~/.config/openbox/rc.xml + openbox --reconfigure)
+  - GTK2 / GTK3 / X11 cursors & icons (Chicago95 / B00merang Windows themes)
+  - satOS Win32 shell (~/.config/satos/theme.json + live reload)
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+THEMES = [
+    {
+        "id": "win98",
+        "name": "Windows 98 Classic",
+        "family": "classic",
+        "msstyles": "",
+        "color_name": "",
+        "size_name": "",
+        "openbox": "satOS-Win98",
+        "gtk": "Chicago95",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "0 128 128",
+            "ActiveTitle": "0 0 128",
+            "GradientActiveTitle": "16 132 208",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "128 128 128",
+            "GradientInactiveTitle": "181 181 181",
+            "InactiveTitleText": "192 192 192",
+            "ButtonFace": "192 192 192",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "223 223 223",
+            "ButtonShadow": "128 128 128",
+            "ButtonDkShadow": "0 0 0",
+            "Menu": "192 192 192",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "0 0 128",
+            "HilightText": "255 255 255",
+            "GrayText": "128 128 128",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#008080",
+            "taskbar_top": "#C0C0C0",
+            "taskbar_bot": "#C0C0C0",
+            "start_top": "#C0C0C0",
+            "start_bot": "#C0C0C0",
+            "start_text": "#000000",
+            "tray_top": "#C0C0C0",
+            "tray_bot": "#C0C0C0",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#000080",
+            "banner_bot": "#1084D0",
+            "menu_bg": "#C0C0C0",
+            "menu_text": "#000000",
+            "highlight_bg": "#000080",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS 98",
+        },
+    },
+    {
+        "id": "win95",
+        "name": "Windows 95 Standard",
+        "family": "classic",
+        "msstyles": "",
+        "color_name": "",
+        "size_name": "",
+        "openbox": "Chicago95",
+        "gtk": "Chicago95",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "0 128 128",
+            "ActiveTitle": "0 0 128",
+            "GradientActiveTitle": "0 0 128",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "128 128 128",
+            "GradientInactiveTitle": "128 128 128",
+            "InactiveTitleText": "192 192 192",
+            "ButtonFace": "192 192 192",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "223 223 223",
+            "ButtonShadow": "128 128 128",
+            "ButtonDkShadow": "0 0 0",
+            "Menu": "192 192 192",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "0 0 128",
+            "HilightText": "255 255 255",
+            "GrayText": "128 128 128",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#008080",
+            "taskbar_top": "#C0C0C0",
+            "taskbar_bot": "#C0C0C0",
+            "start_top": "#C0C0C0",
+            "start_bot": "#C0C0C0",
+            "start_text": "#000000",
+            "tray_top": "#C0C0C0",
+            "tray_bot": "#C0C0C0",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#808080",
+            "banner_bot": "#808080",
+            "menu_bg": "#C0C0C0",
+            "menu_text": "#000000",
+            "highlight_bg": "#000080",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS 95",
+        },
+    },
+    {
+        "id": "win2000",
+        "name": "Windows 2000 Professional",
+        "family": "classic",
+        "msstyles": "",
+        "color_name": "",
+        "size_name": "",
+        "openbox": "satOS-Win2000",
+        "gtk": "Chicago95",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "58 110 165",
+            "ActiveTitle": "10 36 106",
+            "GradientActiveTitle": "166 202 240",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "128 128 128",
+            "GradientInactiveTitle": "192 192 192",
+            "InactiveTitleText": "212 208 200",
+            "ButtonFace": "212 208 200",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "212 208 200",
+            "ButtonShadow": "128 128 128",
+            "ButtonDkShadow": "64 64 64",
+            "Menu": "212 208 200",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "10 36 106",
+            "HilightText": "255 255 255",
+            "GrayText": "128 128 128",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#3A6EA5",
+            "taskbar_top": "#D4D0C8",
+            "taskbar_bot": "#D4D0C8",
+            "start_top": "#D4D0C8",
+            "start_bot": "#D4D0C8",
+            "start_text": "#000000",
+            "tray_top": "#D4D0C8",
+            "tray_bot": "#D4D0C8",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#0A246A",
+            "banner_bot": "#A6CAF0",
+            "menu_bg": "#D4D0C8",
+            "menu_text": "#000000",
+            "highlight_bg": "#0A246A",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS 2000",
+        },
+    },
+    {
+        "id": "xp-lunar",
+        "name": "Windows XP Lunar (Blue)",
+        "family": "luna",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Lunar\\lunar.msstyles",
+        "color_name": "ReactOS",
+        "size_name": "Normal Size",
+        "openbox": "satOS-XP-Luna",
+        "gtk": "Windows XP Luna",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "59 110 165",
+            "ActiveTitle": "0 84 227",
+            "GradientActiveTitle": "61 149 255",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "122 150 223",
+            "GradientInactiveTitle": "157 185 235",
+            "InactiveTitleText": "216 228 248",
+            "ButtonFace": "236 233 216",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "241 239 226",
+            "ButtonShadow": "172 168 153",
+            "ButtonDkShadow": "113 111 100",
+            "Menu": "255 255 255",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "49 106 197",
+            "HilightText": "255 255 255",
+            "GrayText": "172 168 153",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#3B6EA5",
+            "taskbar_top": "#3168D5",
+            "taskbar_bot": "#1941A5",
+            "start_top": "#4FB74F",
+            "start_bot": "#2F8A2F",
+            "start_text": "#FFFFFF",
+            "tray_top": "#169AEF",
+            "tray_bot": "#0E77CE",
+            "tray_text": "#FFFFFF",
+            "btn_text": "#FFFFFF",
+            "banner_top": "#1952B5",
+            "banner_bot": "#4282D6",
+            "menu_bg": "#FFFFFF",
+            "menu_text": "#000000",
+            "highlight_bg": "#316AC5",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS XP",
+        },
+    },
+    {
+        "id": "xp-olive",
+        "name": "Windows XP Olive Green",
+        "family": "luna",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Lunar\\lunar.msstyles",
+        "color_name": "ReactOS",
+        "size_name": "Normal Size",
+        "openbox": "satOS-XP-Olive",
+        "gtk": "Windows XP Homestead",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "92 111 71",
+            "ActiveTitle": "139 161 105",
+            "GradientActiveTitle": "182 199 147",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "181 190 156",
+            "GradientInactiveTitle": "208 214 190",
+            "InactiveTitleText": "242 244 236",
+            "ButtonFace": "236 233 216",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "241 239 226",
+            "ButtonShadow": "172 168 153",
+            "ButtonDkShadow": "113 111 100",
+            "Menu": "255 255 255",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "147 160 112",
+            "HilightText": "255 255 255",
+            "GrayText": "172 168 153",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#5C6F47",
+            "taskbar_top": "#A6B581",
+            "taskbar_bot": "#7D9158",
+            "start_top": "#DC7A3D",
+            "start_bot": "#B65722",
+            "start_text": "#FFFFFF",
+            "tray_top": "#B5C38F",
+            "tray_bot": "#8FA167",
+            "tray_text": "#FFFFFF",
+            "btn_text": "#FFFFFF",
+            "banner_top": "#8BA169",
+            "banner_bot": "#AFC18D",
+            "menu_bg": "#FFFFFF",
+            "menu_text": "#000000",
+            "highlight_bg": "#93A070",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS XP",
+        },
+    },
+    {
+        "id": "xp-silver",
+        "name": "Windows XP Silver",
+        "family": "luna",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Lunar\\lunar.msstyles",
+        "color_name": "ReactOS",
+        "size_name": "Normal Size",
+        "openbox": "satOS-XP-Silver",
+        "gtk": "Windows XP Metallic",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "90 100 117",
+            "ActiveTitle": "120 124 142",
+            "GradientActiveTitle": "190 194 209",
+            "TitleText": "0 0 0",
+            "InactiveTitle": "188 190 201",
+            "GradientInactiveTitle": "224 225 232",
+            "InactiveTitleText": "96 96 108",
+            "ButtonFace": "224 223 227",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "238 238 242",
+            "ButtonShadow": "157 157 161",
+            "ButtonDkShadow": "113 111 100",
+            "Menu": "255 255 255",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "122 128 156",
+            "HilightText": "255 255 255",
+            "GrayText": "157 157 161",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#5A6475",
+            "taskbar_top": "#D8DBE5",
+            "taskbar_bot": "#A5AABB",
+            "start_top": "#52B452",
+            "start_bot": "#2F882F",
+            "start_text": "#FFFFFF",
+            "tray_top": "#C8CCDA",
+            "tray_bot": "#989EB2",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#85899B",
+            "banner_bot": "#BEC2D1",
+            "menu_bg": "#FFFFFF",
+            "menu_text": "#000000",
+            "highlight_bg": "#7A809C",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS XP",
+        },
+    },
+    {
+        "id": "lautus",
+        "name": "Windows XP Royale / Lautus",
+        "family": "luna",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Lautus\\lautus.msstyles",
+        "color_name": "Normal Color",
+        "size_name": "Normal Size",
+        "openbox": "satOS-Lautus",
+        "gtk": "Windows XP Royale Dark",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "C:\\windows\\Web\\Wallpaper\\Black Thatch.bmp",
+        "default_mode": "tile",
+        "colors": {
+            "Background": "45 50 56",
+            "ActiveTitle": "21 21 21",
+            "GradientActiveTitle": "58 58 58",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "68 68 68",
+            "GradientInactiveTitle": "81 81 81",
+            "InactiveTitleText": "200 200 200",
+            "ButtonFace": "239 238 243",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "244 244 248",
+            "ButtonShadow": "162 162 162",
+            "ButtonDkShadow": "96 96 96",
+            "Menu": "255 255 255",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "52 84 128",
+            "HilightText": "255 255 255",
+            "GrayText": "162 162 162",
+            "AppWorkSpace": "96 96 96",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#2D3238",
+            "taskbar_top": "#3C3F45",
+            "taskbar_bot": "#1C1E22",
+            "start_top": "#4A6FA5",
+            "start_bot": "#264470",
+            "start_text": "#FFFFFF",
+            "tray_top": "#2A2D32",
+            "tray_bot": "#16181C",
+            "tray_text": "#FFFFFF",
+            "btn_text": "#FFFFFF",
+            "banner_top": "#1E2228",
+            "banner_bot": "#3A4452",
+            "menu_bg": "#F4F4F8",
+            "menu_text": "#000000",
+            "highlight_bg": "#345480",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS Royale",
+        },
+    },
+    {
+        "id": "mizu",
+        "name": "ReactOS Mizu (Aquatic Blue)",
+        "family": "luna",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Mizu\\mizu.msstyles",
+        "color_name": "Normal Color",
+        "size_name": "Normal Size",
+        "openbox": "satOS-Mizu",
+        "gtk": "Windows XP Royale",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "C:\\windows\\Web\\Wallpaper\\Mizu (4x3).bmp",
+        "default_mode": "stretch",
+        "colors": {
+            "Background": "33 87 141",
+            "ActiveTitle": "255 255 255",
+            "GradientActiveTitle": "240 245 252",
+            "TitleText": "0 0 0",
+            "InactiveTitle": "240 240 240",
+            "GradientInactiveTitle": "240 240 240",
+            "InactiveTitleText": "110 110 110",
+            "ButtonFace": "240 240 240",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "248 248 248",
+            "ButtonShadow": "162 162 162",
+            "ButtonDkShadow": "100 100 100",
+            "Menu": "255 255 255",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "33 87 141",
+            "HilightText": "255 255 255",
+            "GrayText": "162 162 162",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#21578D",
+            "taskbar_top": "#23578F",
+            "taskbar_bot": "#143860",
+            "start_top": "#2E78C7",
+            "start_bot": "#1C5392",
+            "start_text": "#FFFFFF",
+            "tray_top": "#1A4A7C",
+            "tray_bot": "#113256",
+            "tray_text": "#FFFFFF",
+            "btn_text": "#FFFFFF",
+            "banner_top": "#143860",
+            "banner_bot": "#2E78C7",
+            "menu_bg": "#F7F9FC",
+            "menu_text": "#000000",
+            "highlight_bg": "#21578D",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS Mizu",
+        },
+    },
+    {
+        "id": "modern-light",
+        "name": "Windows Modern (Light)",
+        "family": "modern",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Modern\\modern.msstyles",
+        "color_name": "Light",
+        "size_name": "Regular Fonts",
+        "openbox": "satOS-Modern-Light",
+        "gtk": "Windows XP Metallic",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "C:\\windows\\Web\\Wallpaper\\Waves.bmp",
+        "default_mode": "tile",
+        "colors": {
+            "Background": "31 78 121",
+            "ActiveTitle": "255 255 255",
+            "GradientActiveTitle": "255 255 255",
+            "TitleText": "0 0 0",
+            "InactiveTitle": "240 240 240",
+            "GradientInactiveTitle": "240 240 240",
+            "InactiveTitleText": "120 120 120",
+            "ButtonFace": "240 240 240",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "248 248 248",
+            "ButtonShadow": "176 176 176",
+            "ButtonDkShadow": "110 110 110",
+            "Menu": "255 255 255",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "0 120 215",
+            "HilightText": "255 255 255",
+            "GrayText": "160 160 160",
+            "AppWorkSpace": "128 128 128",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#1F4E79",
+            "taskbar_top": "#EDEDED",
+            "taskbar_bot": "#E4E4E4",
+            "start_top": "#0078D7",
+            "start_bot": "#0063B1",
+            "start_text": "#FFFFFF",
+            "tray_top": "#E6E6E6",
+            "tray_bot": "#DDDDDD",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#005A9E",
+            "banner_bot": "#0078D7",
+            "menu_bg": "#F4F4F4",
+            "menu_text": "#000000",
+            "highlight_bg": "#0078D7",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS",
+        },
+    },
+    {
+        "id": "modern-dark",
+        "name": "Windows Modern (Dark)",
+        "family": "modern",
+        "msstyles": "C:\\windows\\Resources\\Themes\\Modern\\modern.msstyles",
+        "color_name": "Dark",
+        "size_name": "Regular Fonts",
+        "openbox": "Windows-10-Dark",
+        "gtk": "Windows-10-Dark",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "24 26 31",
+            "ActiveTitle": "32 32 32",
+            "GradientActiveTitle": "45 45 48",
+            "TitleText": "240 240 240",
+            "InactiveTitle": "48 48 52",
+            "GradientInactiveTitle": "58 58 62",
+            "InactiveTitleText": "160 160 160",
+            "ButtonFace": "45 45 48",
+            "ButtonText": "240 240 240",
+            "ButtonHilight": "72 72 78",
+            "ButtonLight": "58 58 62",
+            "ButtonShadow": "28 28 30",
+            "ButtonDkShadow": "16 16 18",
+            "Menu": "37 37 40",
+            "MenuText": "240 240 240",
+            "Window": "30 30 32",
+            "WindowText": "240 240 240",
+            "Hilight": "0 120 215",
+            "HilightText": "255 255 255",
+            "GrayText": "130 130 130",
+            "AppWorkSpace": "24 24 26",
+            "InfoWindow": "45 45 48",
+            "InfoText": "240 240 240",
+        },
+        "shell": {
+            "bg": "#181A1F",
+            "taskbar_top": "#202226",
+            "taskbar_bot": "#17181B",
+            "start_top": "#0078D7",
+            "start_bot": "#005A9E",
+            "start_text": "#FFFFFF",
+            "tray_top": "#1A1C20",
+            "tray_bot": "#141518",
+            "tray_text": "#F0F0F0",
+            "btn_text": "#F0F0F0",
+            "banner_top": "#14161A",
+            "banner_bot": "#0078D7",
+            "menu_bg": "#24262A",
+            "menu_text": "#F0F0F0",
+            "highlight_bg": "#0078D7",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS Dark",
+        },
+    },
+    {
+        "id": "rainy-day",
+        "name": "Classic - Rainy Day",
+        "family": "classic",
+        "msstyles": "",
+        "color_name": "",
+        "size_name": "",
+        "openbox": "satOS-RainyDay",
+        "gtk": "Chicago95",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "64 80 96",
+            "ActiveTitle": "79 101 125",
+            "GradientActiveTitle": "131 153 177",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "128 128 128",
+            "GradientInactiveTitle": "176 184 192",
+            "InactiveTitleText": "210 218 226",
+            "ButtonFace": "131 153 177",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "193 204 217",
+            "ButtonLight": "156 174 194",
+            "ButtonShadow": "79 101 125",
+            "ButtonDkShadow": "32 44 56",
+            "Menu": "131 153 177",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "79 101 125",
+            "HilightText": "255 255 255",
+            "GrayText": "79 101 125",
+            "AppWorkSpace": "79 101 125",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#405060",
+            "taskbar_top": "#8399B1",
+            "taskbar_bot": "#8399B1",
+            "start_top": "#8399B1",
+            "start_bot": "#8399B1",
+            "start_text": "#000000",
+            "tray_top": "#8399B1",
+            "tray_bot": "#8399B1",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#4F657D",
+            "banner_bot": "#8399B1",
+            "menu_bg": "#8399B1",
+            "menu_text": "#000000",
+            "highlight_bg": "#4F657D",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS 98",
+        },
+    },
+    {
+        "id": "spruce",
+        "name": "Classic - Spruce",
+        "family": "classic",
+        "msstyles": "",
+        "color_name": "",
+        "size_name": "",
+        "openbox": "satOS-Spruce",
+        "gtk": "Chicago95",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "56 96 76",
+            "ActiveTitle": "88 144 112",
+            "GradientActiveTitle": "164 200 180",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "120 144 128",
+            "GradientInactiveTitle": "168 188 176",
+            "InactiveTitleText": "224 236 228",
+            "ButtonFace": "164 200 180",
+            "ButtonText": "0 0 0",
+            "ButtonHilight": "208 228 216",
+            "ButtonLight": "184 212 196",
+            "ButtonShadow": "88 144 112",
+            "ButtonDkShadow": "36 64 48",
+            "Menu": "164 200 180",
+            "MenuText": "0 0 0",
+            "Window": "255 255 255",
+            "WindowText": "0 0 0",
+            "Hilight": "88 144 112",
+            "HilightText": "255 255 255",
+            "GrayText": "88 144 112",
+            "AppWorkSpace": "88 144 112",
+            "InfoWindow": "255 255 225",
+            "InfoText": "0 0 0",
+        },
+        "shell": {
+            "bg": "#38604C",
+            "taskbar_top": "#A4C8B4",
+            "taskbar_bot": "#A4C8B4",
+            "start_top": "#A4C8B4",
+            "start_bot": "#A4C8B4",
+            "start_text": "#000000",
+            "tray_top": "#A4C8B4",
+            "tray_bot": "#A4C8B4",
+            "tray_text": "#000000",
+            "btn_text": "#000000",
+            "banner_top": "#589070",
+            "banner_bot": "#A4C8B4",
+            "menu_bg": "#A4C8B4",
+            "menu_text": "#000000",
+            "highlight_bg": "#589070",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS 98",
+        },
+    },
+    {
+        "id": "high-contrast",
+        "name": "High Contrast Black",
+        "family": "classic",
+        "msstyles": "",
+        "color_name": "",
+        "size_name": "",
+        "openbox": "satOS-HighContrast",
+        "gtk": "Windows-10-Dark",
+        "icons": "Chicago95",
+        "cursors": "Chicago95_Standard_Cursors",
+        "default_wallpaper": "",
+        "default_mode": "solid",
+        "colors": {
+            "Background": "0 0 0",
+            "ActiveTitle": "0 0 255",
+            "GradientActiveTitle": "0 0 255",
+            "TitleText": "255 255 255",
+            "InactiveTitle": "0 128 0",
+            "GradientInactiveTitle": "0 128 0",
+            "InactiveTitleText": "255 255 255",
+            "ButtonFace": "0 0 0",
+            "ButtonText": "255 255 255",
+            "ButtonHilight": "255 255 255",
+            "ButtonLight": "192 192 192",
+            "ButtonShadow": "128 128 128",
+            "ButtonDkShadow": "255 255 255",
+            "Menu": "0 0 0",
+            "MenuText": "255 255 255",
+            "Window": "0 0 0",
+            "WindowText": "255 255 255",
+            "Hilight": "0 128 0",
+            "HilightText": "255 255 255",
+            "GrayText": "0 255 0",
+            "AppWorkSpace": "0 0 0",
+            "InfoWindow": "0 0 0",
+            "InfoText": "255 255 0",
+        },
+        "shell": {
+            "bg": "#000000",
+            "taskbar_top": "#000000",
+            "taskbar_bot": "#000000",
+            "start_top": "#000000",
+            "start_bot": "#000000",
+            "start_text": "#FFFFFF",
+            "tray_top": "#000000",
+            "tray_bot": "#000000",
+            "tray_text": "#FFFFFF",
+            "btn_text": "#FFFFFF",
+            "banner_top": "#0000FF",
+            "banner_bot": "#0000FF",
+            "menu_bg": "#000000",
+            "menu_text": "#FFFFFF",
+            "highlight_bg": "#008000",
+            "highlight_text": "#FFFFFF",
+            "sidebar_label": "satOS HC",
+        },
+    },
+]
+
+
+def _wine_prefix():
+    return os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine")
+
+
+def _state_path():
+    return os.path.expanduser("~/.config/satos/theme.json")
+
+
+def _inspect_msstyles_meta(path):
+    """Extract first ColorName and SizeName from a PE .msstyles resource table."""
+    color_name, size_name = "NormalColor", "NormalSize"
+    try:
+        data = open(path, "rb").read()
+        pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+        num_sec = struct.unpack_from("<H", data, pe_off + 6)[0]
+        opt_sz = struct.unpack_from("<H", data, pe_off + 20)[0]
+        sec_off = pe_off + 24 + opt_sz
+        rsrc_va = rsrc_raw = 0
+        for i in range(num_sec):
+            off = sec_off + i * 40
+            if data[off : off + 8].rstrip(b"\x00") == b".rsrc":
+                rsrc_va, _, rsrc_raw = struct.unpack_from("<III", data, off + 12)
+                break
+        if not rsrc_raw:
+            return color_name, size_name
+
+        def read_dir(off):
+            n_named, n_id = struct.unpack_from("<HH", data, off + 12)
+            res = []
+            p = off + 16
+            for _ in range(n_named + n_id):
+                nid, target = struct.unpack_from("<II", data, p)
+                p += 8
+                if nid & 0x80000000:
+                    soff = rsrc_raw + (nid & 0x7FFFFFFF)
+                    slen = struct.unpack_from("<H", data, soff)[0]
+                    key = data[soff + 2 : soff + 2 + slen * 2].decode("utf-16le", errors="replace")
+                else:
+                    key = nid
+                res.append((key, bool(target & 0x80000000), rsrc_raw + (target & 0x7FFFFFFF)))
+            return res
+
+        for tk, isd, toff in read_dir(rsrc_raw):
+            if not isd or tk not in ("COLORNAMES", "SIZENAMES"):
+                continue
+            for _, isd2, ioff in read_dir(toff):
+                if isd2:
+                    for _, isd3, loff in read_dir(ioff):
+                        if not isd3:
+                            dva, dsz = struct.unpack_from("<II", data, loff)
+                            doff = rsrc_raw + (dva - rsrc_va)
+                            vals = [v for v in data[doff : doff + dsz].decode("utf-16le", errors="ignore").split("\x00") if v]
+                            if vals:
+                                if tk == "COLORNAMES":
+                                    color_name = vals[0]
+                                else:
+                                    size_name = vals[0]
+                            break
+    except Exception:
+        pass
+    return color_name, size_name
+
+
+def discover_custom_themes(prefix=None):
+    """Auto-discover any user-dropped .msstyles in C:\\windows\\Resources\\Themes\\."""
+    pfx = prefix or _wine_prefix()
+    tdir = os.path.join(pfx, "drive_c", "windows", "Resources", "Themes")
+    builtin_names = {"lunar.msstyles", "lautus.msstyles", "mizu.msstyles", "modern.msstyles"}
+    found = []
+    if not os.path.isdir(tdir):
+        return found
+    for ms in sorted(glob.glob(os.path.join(tdir, "*", "*.msstyles"))):
+        bn = os.path.basename(ms).lower()
+        if bn in builtin_names:
+            continue
+        folder = os.path.basename(os.path.dirname(ms))
+        cname, sname = _inspect_msstyles_meta(ms)
+        tid = "custom:" + re.sub(r"[^A-Za-z0-9._-]+", "_", folder)
+        found.append(
+            {
+                "id": tid,
+                "name": f"Custom Style: {folder} ({cname})",
+                "family": "luna",
+                "msstyles": f"C:\\windows\\Resources\\Themes\\{folder}\\{os.path.basename(ms)}",
+                "color_name": cname,
+                "size_name": sname,
+                "openbox": "satOS-XP-Luna",
+                "gtk": "Windows XP Luna",
+                "icons": "Chicago95",
+                "cursors": "Chicago95_Standard_Cursors",
+                "default_wallpaper": "",
+                "default_mode": "solid",
+                "colors": THEMES[3]["colors"],
+                "shell": THEMES[3]["shell"],
+            }
+        )
+    return found
+
+
+def all_themes(prefix=None):
+    return list(THEMES) + discover_custom_themes(prefix)
+
+
+def get_theme_by_id(theme_id, prefix=None):
+    for t in all_themes(prefix):
+        if t["id"] == theme_id:
+            return t
+    return None
+
+
+def list_wallpapers(prefix=None):
+    pfx = prefix or _wine_prefix()
+    out = [{"id": "", "name": "(None - Theme Solid Color)", "mode": "solid", "win_path": ""}]
+    seen = set()
+    search_dirs = [
+        (os.path.join(pfx, "drive_c", "windows", "Web", "Wallpaper"), "C:\\windows\\Web\\Wallpaper\\"),
+        (os.path.expanduser("~/Pictures/Wallpapers"), "Z:" + os.path.expanduser("~/Pictures/Wallpapers").replace("/", "\\") + "\\"),
+    ]
+    for linux_dir, win_prefix in search_dirs:
+        if not os.path.isdir(linux_dir):
+            continue
+        for fname in sorted(os.listdir(linux_dir)):
+            low = fname.lower()
+            if not low.endswith(".bmp"):
+                continue
+            if low in seen:
+                continue
+            seen.add(low)
+            full_linux = os.path.join(linux_dir, fname)
+            # Heuristic: small tiled patterns (< 512 KB) default to tile; full-res wallpapers stretch
+            mode = "tile" if os.path.getsize(full_linux) < 512 * 1024 else "stretch"
+            label = os.path.splitext(fname)[0]
+            out.append(
+                {
+                    "id": fname,
+                    "name": f"{label} ({'Tile' if mode == 'tile' else 'Stretch'})",
+                    "mode": mode,
+                    "win_path": win_prefix + fname,
+                }
+            )
+    return out
+
+
+def get_current_state():
+    sp = _state_path()
+    if os.path.isfile(sp):
+        try:
+            with open(sp, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    t = THEMES[0]
+    return {
+        "theme_id": t["id"],
+        "theme_name": t["name"],
+        "family": t["family"],
+        "wallpaper": t["default_wallpaper"],
+        "wallpaper_mode": t["default_mode"],
+        "shell": t["shell"],
+    }
+
+
+def build_wine_reg(theme, wallpaper, mode):
+    """Build a Windows Registry (.reg) script for ThemeManager, Colors, Desktop & satOS."""
+    lines = ["Windows Registry Editor Version 5.00", ""]
+
+    # Wine X11 Driver: Decorated=Y so Openbox draws matching authentic Windows titlebars
+    lines += [
+        "[HKEY_CURRENT_USER\\Software\\Wine\\X11 Driver]",
+        '"Managed"="Y"',
+        '"Decorated"="Y"',
+        '"GrabFullscreen"="N"',
+        "",
+    ]
+
+    # Native Wine uxtheme.dll ThemeManager
+    lines.append("[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager]")
+    if theme["msstyles"]:
+        ms_esc = theme["msstyles"].replace("\\", "\\\\")
+        lines += [
+            '"ThemeActive"="1"',
+            f'"DllName"="{ms_esc}"',
+            f'"ColorName"="{theme["color_name"]}"',
+            f'"SizeName"="{theme["size_name"]}"',
+        ]
+    else:
+        lines += [
+            '"ThemeActive"="0"',
+            '"DllName"=""',
+            '"ColorName"=""',
+            '"SizeName"=""',
+        ]
+    lines.append("")
+
+    # Classic Win32 system colors
+    lines.append("[HKEY_CURRENT_USER\\Control Panel\\Colors]")
+    for k, v in theme["colors"].items():
+        lines.append(f'"{k}"="{v}"')
+    lines.append("")
+
+    # Wallpaper settings
+    wp_esc = (wallpaper or "").replace("\\", "\\\\")
+    tile_v = "1" if mode == "tile" else "0"
+    style_v = "2" if mode == "stretch" else "0"
+    lines += [
+        "[HKEY_CURRENT_USER\\Control Panel\\Desktop]",
+        f'"Wallpaper"="{wp_esc}"',
+        f'"TileWallpaper"="{tile_v}"',
+        f'"WallpaperStyle"="{style_v}"',
+        '"FontSmoothing"="2"',
+        '"FontSmoothingType"=dword:00000002',
+        "",
+    ]
+
+    # satOS shell palette & active theme keys
+    sh = theme["shell"]
+    lines += [
+        "[HKEY_CURRENT_USER\\Software\\satOS]",
+        f'"Theme"="{theme["id"]}"',
+        f'"ThemeName"="{theme["name"]}"',
+        f'"ThemeFamily"="{theme["family"]}"',
+        f'"Wallpaper"="{wp_esc}"',
+        f'"WallpaperMode"="{mode}"',
+        f'"BgHex"="{sh["bg"]}"',
+        f'"TaskbarTop"="{sh["taskbar_top"]}"',
+        f'"TaskbarBot"="{sh["taskbar_bot"]}"',
+        f'"StartTop"="{sh["start_top"]}"',
+        f'"StartBot"="{sh["start_bot"]}"',
+        f'"StartText"="{sh["start_text"]}"',
+        f'"TrayTop"="{sh["tray_top"]}"',
+        f'"TrayBot"="{sh["tray_bot"]}"',
+        f'"TrayText"="{sh["tray_text"]}"',
+        f'"BtnText"="{sh["btn_text"]}"',
+        f'"BannerTop"="{sh["banner_top"]}"',
+        f'"BannerBot"="{sh["banner_bot"]}"',
+        f'"MenuBg"="{sh["menu_bg"]}"',
+        f'"MenuText"="{sh["menu_text"]}"',
+        f'"HighlightBg"="{sh["highlight_bg"]}"',
+        f'"HighlightText"="{sh["highlight_text"]}"',
+        f'"SidebarLabel"="{sh["sidebar_label"]}"',
+        "",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def update_openbox_config(openbox_theme, reconfigure=True):
+    ob_dir = os.path.expanduser("~/.config/openbox")
+    rc_path = os.path.join(ob_dir, "rc.xml")
+    os.makedirs(ob_dir, exist_ok=True)
+    if not os.path.isfile(rc_path) and os.path.isfile("/etc/satos/openbox-rc.xml"):
+        shutil.copyfile("/etc/satos/openbox-rc.xml", rc_path)
+    if os.path.isfile(rc_path):
+        txt = open(rc_path, "r", encoding="utf-8").read()
+        txt = re.sub(
+            r"(<theme>\s*<name>)([^<]+)(</name>)",
+            lambda m: m.group(1) + openbox_theme + m.group(3),
+            txt,
+            count=1,
+        )
+        with open(rc_path, "w", encoding="utf-8") as f:
+            f.write(txt)
+    if reconfigure and shutil.which("openbox") and os.environ.get("DISPLAY"):
+        subprocess.run(["openbox", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False)
+
+
+def update_gtk_and_cursors(gtk_theme, icon_theme, cursor_theme):
+    gtk3_dir = os.path.expanduser("~/.config/gtk-3.0")
+    os.makedirs(gtk3_dir, exist_ok=True)
+    with open(os.path.join(gtk3_dir, "settings.ini"), "w", encoding="utf-8") as f:
+        f.write(
+            "[Settings]\n"
+            f"gtk-theme-name={gtk_theme}\n"
+            f"gtk-icon-theme-name={icon_theme}\n"
+            f"gtk-cursor-theme-name={cursor_theme}\n"
+            "gtk-cursor-theme-size=24\n"
+            "gtk-font-name=Tahoma 8\n"
+            "gtk-application-prefer-dark-theme=" + ("1" if "Dark" in gtk_theme else "0") + "\n"
+        )
+    with open(os.path.expanduser("~/.gtkrc-2.0"), "w", encoding="utf-8") as f:
+        f.write(
+            f'gtk-theme-name="{gtk_theme}"\n'
+            f'gtk-icon-theme-name="{icon_theme}"\n'
+            f'gtk-cursor-theme-name="{cursor_theme}"\n'
+            'gtk-font-name="Tahoma 8"\n'
+        )
+    cur_dir = os.path.expanduser("~/.icons/default")
+    os.makedirs(cur_dir, exist_ok=True)
+    with open(os.path.join(cur_dir, "index.theme"), "w", encoding="utf-8") as f:
+        f.write(f"[Icon Theme]\nInherits={cursor_theme}\n")
+    with open(os.path.expanduser("~/.Xresources"), "w", encoding="utf-8") as f:
+        f.write(f"Xcursor.theme: {cursor_theme}\nXcursor.size: 24\n")
+    if shutil.which("xrdb") and os.environ.get("DISPLAY"):
+        subprocess.run(["xrdb", "-merge", os.path.expanduser("~/.Xresources")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
+
+
+def apply_theme(theme_id, wallpaper=None, mode=None, restart_shell=True, skip_wine=False):
+    theme = get_theme_by_id(theme_id)
+    if not theme:
+        return False, f"Unknown theme: {theme_id}"
+
+    wp = theme["default_wallpaper"] if wallpaper is None else wallpaper
+    wp_mode = theme["default_mode"] if not mode else mode
+    if not wp:
+        wp_mode = "solid"
+
+    # 1. Save JSON state
+    sp = _state_path()
+    os.makedirs(os.path.dirname(sp), exist_ok=True)
+    state = {
+        "theme_id": theme["id"],
+        "theme_name": theme["name"],
+        "family": theme["family"],
+        "msstyles": theme["msstyles"],
+        "openbox": theme["openbox"],
+        "gtk": theme["gtk"],
+        "wallpaper": wp,
+        "wallpaper_mode": wp_mode,
+        "shell": theme["shell"],
+    }
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+
+    # 2. Apply Openbox, GTK2/3, and X11 cursors/root color
+    update_openbox_config(theme["openbox"], reconfigure=not skip_wine)
+    update_gtk_and_cursors(theme["gtk"], theme["icons"], theme["cursors"])
+    if not skip_wine and shutil.which("xsetroot") and os.environ.get("DISPLAY"):
+        subprocess.run(["xsetroot", "-solid", theme["shell"]["bg"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, check=False)
+
+    # 3. Apply Wine registry (.msstyles + System Colors + Wallpaper)
+    if not skip_wine and shutil.which("wine"):
+        reg_text = build_wine_reg(theme, wp, wp_mode)
+        fd, reg_path = tempfile.mkstemp(prefix="satos-theme-", suffix=".reg")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(reg_text)
+            env = os.environ.copy()
+            env.setdefault("WINEPREFIX", _wine_prefix())
+            env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
+            subprocess.run(["wine", "regedit", "/S", reg_path], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=False)
+        finally:
+            try:
+                os.unlink(reg_path)
+            except OSError:
+                pass
+
+    # 4. Restart satos-shell.exe cleanly (supervised by satos-session) so uxtheme.dll
+    #    and GetSysColor() load the newly activated .msstyles and palette immediately.
+    if restart_shell and not skip_wine:
+        subprocess.run(["pkill", "-f", "satos-shell.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False)
+
+    return True, f"Applied {theme['name']}"
+
+
+def main():
+    ap = argparse.ArgumentParser(description="satOS Windows Theme Manager")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    sub.add_parser("current")
+    sub.add_parser("wallpapers")
+    ap_apply = sub.add_parser("apply")
+    ap_apply.add_argument("theme_id")
+    ap_apply.add_argument("--wallpaper", default=None)
+    ap_apply.add_argument("--mode", choices=["", "solid", "tile", "stretch"], default="")
+    ap_apply.add_argument("--no-restart", action="store_true")
+    ap_apply.add_argument("--skip-wine", action="store_true")
+    args = ap.parse_args()
+
+    if args.cmd == "list":
+        cur = get_current_state().get("theme_id", "win98")
+        items = [
+            {
+                "id": t["id"],
+                "name": t["name"],
+                "family": t["family"],
+                "has_msstyles": 1 if t["msstyles"] else 0,
+                "active": 1 if t["id"] == cur else 0,
+            }
+            for t in all_themes()
+        ]
+        print(json.dumps(items, indent=2))
+        return 0
+    if args.cmd == "current":
+        print(json.dumps(get_current_state(), indent=2))
+        return 0
+    if args.cmd == "wallpapers":
+        print(json.dumps(list_wallpapers(), indent=2))
+        return 0
+    if args.cmd == "apply":
+        ok, msg = apply_theme(
+            args.theme_id,
+            wallpaper=args.wallpaper,
+            mode=args.mode or None,
+            restart_shell=not args.no_restart,
+            skip_wine=args.skip_wine,
+        )
+        print(msg)
+        return 0 if ok else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

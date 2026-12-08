@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
 #include <stdio.h>
@@ -14,6 +15,7 @@
 
 static HWND g_edit = NULL;
 static HFONT g_font = NULL;
+static HICON g_ico = NULL;
 
 static void run_command_line(HWND hwnd) {
     char cmd[512];
@@ -97,7 +99,7 @@ static LRESULT CALLBACK run_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
-        satos_draw_emblem(hdc, 14, 16, 30);
+        if (g_ico) DrawIconEx(hdc, 14, 14, g_ico, 32, 32, 0, NULL, DI_NORMAL);
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -142,11 +144,16 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     int sh;
 
     (void)hPrev; (void)lpCmd; (void)nShow;
+    InitCommonControls();
     bridge_init();
+    ExtractIconExA("C:\\satOS\\assets\\ros-shell32.dll", -177, &g_ico, NULL, 1);
+    if (!g_ico) g_ico = LoadIconA(hInst, MAKEINTRESOURCEA(1));
+
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = run_wnd_proc;
     wc.hInstance = hInst;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconA(hInst, MAKEINTRESOURCEA(1));
+    wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = "SATOS_RUN_DLG";
     RegisterClassA(&wc);

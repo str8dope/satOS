@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <commctrl.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -22,6 +23,8 @@ static int g_app_count = 0;
 static HFONT g_font_ui = NULL;
 static HFONT g_font_bold = NULL;
 static HFONT g_font_title = NULL;
+static SatosTheme g_th;
+static HICON g_ico = NULL;
 static HWND g_lb_apps = NULL;
 static HWND g_lbl_desc = NULL;
 static HWND g_lbl_status = NULL;
@@ -113,21 +116,17 @@ static LRESULT CALLBACK store_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
 
         GetClientRect(hwnd, &rc);
         hdr.left = 0; hdr.top = 0; hdr.right = rc.right; hdr.bottom = 56;
-        satos_fill_gradient_v(hdc, &hdr, RGB(14, 22, 42), RGB(30, 52, 88));
-        satos_draw_emblem(hdc, 14, 12, 32);
+        satos_fill_gradient_v(hdc, &hdr, g_th.banner_top, g_th.banner_bot);
+        if (g_ico) DrawIconEx(hdc, 14, 12, g_ico, 32, 32, 0, NULL, DI_NORMAL);
         SetBkMode(hdc, TRANSPARENT);
         SelectObject(hdc, g_font_title);
         SetTextColor(hdc, RGB(255, 255, 255));
-        TextOutA(hdc, 58, 8, "satOS Software Center", 21);
+        TextOutA(hdc, 56, 8, "satOS Software Center", 21);
         SelectObject(hdc, g_font_ui);
-        SetTextColor(hdc, RGB(204, 220, 240));
-        TextOutA(hdc, 58, 33, "One-click Win32 runtimes, retro gaming, and native Linux apps", 61);
-        rule.left = 0; rule.top = 56; rule.right = rc.right; rule.bottom = 59;
-        {
-            HBRUSH br = CreateSolidBrush(RGB(231, 30, 37));
-            FillRect(hdc, &rule, br);
-            DeleteObject(br);
-        }
+        SetTextColor(hdc, RGB(226, 236, 248));
+        TextOutA(hdc, 56, 33, "One-click Win32 runtimes, retro gaming, and native Linux apps", 61);
+        rule.left = 0; rule.top = 56; rule.right = rc.right; rule.bottom = 58;
+        DrawEdge(hdc, &rule, EDGE_ETCHED, BF_TOP);
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -173,11 +172,17 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     MSG msg;
 
     (void)hPrev; (void)lpCmd; (void)nShow;
+    InitCommonControls();
     bridge_init();
+    satos_load_theme(&g_th);
+    ExtractIconExA("C:\\satOS\\assets\\ros-appwiz.cpl", -1500, &g_ico, NULL, 1);
+    if (!g_ico) g_ico = LoadIconA(hInst, MAKEINTRESOURCEA(1));
+
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = store_wnd_proc;
     wc.hInstance = hInst;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconA(hInst, MAKEINTRESOURCEA(1));
+    wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = "SATOS_STORE";
     RegisterClassA(&wc);
