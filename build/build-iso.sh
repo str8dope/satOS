@@ -10,6 +10,7 @@ WORK="/work"
 SRC="/src"
 VERSION="0.2.0"
 CODENAME="orbit"
+REPACK=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -17,6 +18,7 @@ while [ $# -gt 0 ]; do
         --work)    WORK="$2"; shift 2 ;;
         --src)     SRC="$2"; shift 2 ;;
         --version) VERSION="$2"; shift 2 ;;
+        --repack)  REPACK=1; shift ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -71,6 +73,15 @@ python3 "$SRC/src/branding/generate_assets.py" --out "$STAGE/assets" --verify
 echo "=== [3/7] Fetching ReactOS 0.4.15 open-source Win32 userland ==="
 bash "$SRC/build/fetch-reactos.sh" --cache "$CACHE" --out "$STAGE/reactos"
 
+if [ "$REPACK" -eq 1 ] && [ -d "$ROOTFS/usr/bin" ]; then
+    echo "=== [4-5/7] Reusing existing Debian $DEBIAN_SUITE ($ARCH) rootfs (--repack) ==="
+    rm -rf "$ISO_DIR"
+    mkdir -p "$ISO_DIR/live" "$ISO_DIR/boot/grub"
+    mount --bind /dev "$ROOTFS/dev"
+    mount --bind /dev/pts "$ROOTFS/dev/pts"
+    mount -t proc proc "$ROOTFS/proc"
+    mount -t sysfs sysfs "$ROOTFS/sys"
+else
 echo "=== [4/7] Bootstrapping Debian $DEBIAN_SUITE ($ARCH) rootfs ==="
 cleanup_mounts
 rm -rf "$ROOTFS" "$ISO_DIR"
@@ -185,6 +196,7 @@ apt-get install -y --no-install-recommends \
 
 apt-get install -y --install-recommends winehq-stable
 "
+fi
 
 echo "=== [6/7] Installing satOS userland, hybrid bridge, branding, and live config ==="
 # OS identity (remove Debian's existing /etc/os-release symlink first to avoid a symlink loop)
@@ -287,6 +299,9 @@ plymouth-set-default-theme text || true
 
 # Pre-initialize /home/satos/.wine directly in squashfs so live-boot uses
 # overlayfs copy-on-write (~0 MB RAM) instead of duplicating 1+ GB of DLLs into tmpfs.
+cp -f /opt/satos/win32/*.exe /home/satos/.wine/drive_c/satOS/ 2>/dev/null || true
+cp -f /opt/satos/win32/linux.exe /home/satos/.wine/drive_c/windows/system32/linux.exe 2>/dev/null || true
+cp -f /opt/satos/assets/* /home/satos/.wine/drive_c/satOS/assets/ 2>/dev/null || true
 su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/home/satos/.wine /usr/local/bin/satos-wine-init" || true
 chown -R satos:satos /home/satos/.wine 2>/dev/null || true
 

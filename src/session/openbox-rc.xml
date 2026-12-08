@@ -145,5 +145,19 @@
       <skip_taskbar>yes</skip_taskbar>
       <layer>above</layer>
     </application>
+    <application title="satOS SubMenu">
+      <decor>no</decor>
+      <shade>no</shade>
+      <skip_pager>yes</skip_pager>
+      <skip_taskbar>yes</skip_taskbar>
+      <layer>above</layer>
+    </application>
+    <application title="satOS Volume">
+      <decor>no</decor>
+      <shade>no</shade>
+      <skip_pager>yes</skip_pager>
+      <skip_taskbar>yes</skip_taskbar>
+      <layer>above</layer>
+    </application>
   </applications>
 </openbox_config>

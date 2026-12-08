@@ -517,6 +517,7 @@ static void open_start_menu(void) {
     g_active_sub = 0;
     g_hover_sub = -1;
     SetWindowPos(g_hwnd_start, HWND_TOPMOST, 2, g_screen_h - TASKBAR_HEIGHT - h, w, h, SWP_SHOWWINDOW);
+    ShowWindow(g_hwnd_start, SW_SHOW);
     SetForegroundWindow(g_hwnd_start);
     InvalidateRect(g_hwnd_start, NULL, TRUE);
     InvalidateRect(g_hwnd_taskbar, NULL, FALSE);
@@ -541,7 +542,7 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     case WM_DISPLAYCHANGE:
         g_screen_w = GetSystemMetrics(SM_CXSCREEN);
         g_screen_h = GetSystemMetrics(SM_CYSCREEN);
-        SetWindowPos(g_hwnd_desktop, HWND_BOTTOM, 0, 0, g_screen_w, g_screen_h, SWP_NOACTIVATE);
+        SetWindowPos(g_hwnd_desktop, HWND_BOTTOM, 0, 0, g_screen_w, g_screen_h - TASKBAR_HEIGHT, SWP_NOACTIVATE);
         SetWindowPos(g_hwnd_taskbar, HWND_TOPMOST, 0, g_screen_h - TASKBAR_HEIGHT, g_screen_w, TASKBAR_HEIGHT, SWP_NOACTIVATE);
         bridge_set_strut("satOS Taskbar", TASKBAR_HEIGHT);
         InvalidateRect(g_hwnd_desktop, NULL, TRUE);
@@ -1278,7 +1279,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     g_hwnd_desktop = CreateWindowExA(
         WS_EX_TOOLWINDOW, "SATOS_DESKTOP", "satOS Desktop",
         WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
-        0, 0, g_screen_w, g_screen_h, NULL, NULL, hInst, NULL);
+        0, 0, g_screen_w, g_screen_h - TASKBAR_HEIGHT, NULL, NULL, hInst, NULL);
 
     g_hwnd_taskbar = CreateWindowExA(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "SATOS_TASKBAR", "satOS Taskbar",
@@ -1292,19 +1293,19 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
         NULL, NULL, hInst, NULL);
 
     g_hwnd_sub = CreateWindowExA(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "SATOS_SUBMENU", "satOS StartMenu",
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "SATOS_SUBMENU", "satOS SubMenu",
         WS_POPUP, 228, 200, 224, 160,
         NULL, NULL, hInst, NULL);
 
     g_hwnd_vol = CreateWindowExA(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "SATOS_VOLPOPUP", "satOS StartMenu",
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "SATOS_VOLPOPUP", "satOS Volume",
         WS_POPUP, g_screen_w - 140, g_screen_h - TASKBAR_HEIGHT - 160, 74, 158,
         NULL, NULL, hInst, NULL);
 
     RegisterHotKey(g_hwnd_taskbar, 1, MOD_CONTROL, VK_ESCAPE);
     RegisterHotKey(g_hwnd_taskbar, 2, MOD_ALT, VK_F2);
 
-    SetWindowPos(g_hwnd_desktop, HWND_BOTTOM, 0, 0, g_screen_w, g_screen_h, SWP_NOACTIVATE);
+    SetWindowPos(g_hwnd_desktop, HWND_BOTTOM, 0, 0, g_screen_w, g_screen_h - TASKBAR_HEIGHT, SWP_NOACTIVATE);
     bridge_set_strut("satOS Taskbar", TASKBAR_HEIGHT);
 
     while (GetMessageA(&msg, NULL, 0, 0) > 0) {

@@ -5,6 +5,7 @@ import argparse
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 ENDPOINTS = {
@@ -18,12 +19,18 @@ ENDPOINTS = {
 
 
 def check_url(url, timeout=6):
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "satOS/0.1"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, "OK"
-    except Exception as exc:
-        return 0, str(exc)
+    for method in ("HEAD", "GET"):
+        req = urllib.request.Request(url, method=method, headers={"User-Agent": "satOS/0.2"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, "OK"
+        except urllib.error.HTTPError as he:
+            if method == "HEAD" and he.code in (405, 501):
+                continue
+            return he.code, str(he)
+        except Exception as exc:
+            return 0, str(exc)
+    return 0, "failed"
 
 
 def open_browser(url):

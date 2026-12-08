@@ -24,7 +24,7 @@ import time
 import urllib.request
 
 
-SHELL_TITLES = {"satOS Desktop", "satOS Taskbar", "satOS StartMenu"}
+SHELL_TITLES = {"satOS Desktop", "satOS Taskbar", "satOS StartMenu", "satOS SubMenu", "satOS Volume"}
 DEFAULT_PORT = 47320
 
 _RADIO_LOCK = threading.Lock()
@@ -220,6 +220,14 @@ def find_xid_by_title(title):
 
 
 def set_taskbar_strut(title, bottom_px):
+    desk_xid = find_xid_by_title("satOS Desktop")
+    if desk_xid:
+        run_cmd([
+            "xprop", "-id", hex(desk_xid),
+            "-f", "_NET_WM_WINDOW_TYPE", "32a",
+            "-set", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP",
+        ])
+
     xid = find_xid_by_title(title)
     if not xid:
         return False
