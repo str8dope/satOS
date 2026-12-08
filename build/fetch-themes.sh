@@ -51,20 +51,112 @@ cp -rf "$C95_TMP/Theme/Chicago95" "$OUT_DIR/themes/Chicago95"
 cp -rf "$C95_TMP/Icons/Chicago95" "$OUT_DIR/icons/Chicago95"
 cp -rf "$C95_TMP/Cursors/Chicago95_Standard_Cursors" "$OUT_DIR/cursors/Chicago95_Standard_Cursors"
 
-# Copy classic Win95/98 tiled wallpapers (PNG -> BMP for native Win32 LoadImageA)
+# Copy classic Win95/98 tiled wallpapers (PNG -> 24-bit BMP via pure-Python stdlib)
 python3 - "$C95_TMP/Extras/Backgrounds/Wallpaper" "$OUT_DIR/wallpapers" <<'PY'
-import glob, os, sys
-src_dir, dst_dir = sys.argv[1], sys.argv[2]
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
+import glob, os, struct, sys, zlib
 
+def paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+
+def png_to_bmp(png_path, bmp_path):
+    raw = open(png_path, "rb").read()
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        return False
+    pos = 8
+    w = h = bd = ct = 0
+    plte = b""
+    idat = bytearray()
+    while pos + 8 <= len(raw):
+        ln, tag = struct.unpack_from(">I4s", raw, pos)
+        chunk = raw[pos + 8 : pos + 8 + ln]
+        pos += 12 + ln
+        if tag == b"IHDR":
+            w, h, bd, ct, comp, filt, inter = struct.unpack(">IIBBBBB", chunk)
+            if inter != 0 or comp != 0 or filt != 0:
+                return False
+        elif tag == b"PLTE":
+            plte = chunk
+        elif tag == b"IDAT":
+            idat.extend(chunk)
+        elif tag == b"IEND":
+            break
+    data = zlib.decompress(bytes(idat))
+    bpp_map = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+    if ct not in bpp_map:
+        return False
+    ch = bpp_map[ct]
+    stride = (w * ch * bd + 7) // 8
+    f_bpp = max(1, (ch * bd + 7) // 8)
+    recon = []
+    prev = bytearray(stride)
+    p = 0
+    for _ in range(h):
+        ft = data[p]; p += 1
+        row = bytearray(data[p : p + stride]); p += stride
+        if ft == 1:
+            for i in range(f_bpp, stride): row[i] = (row[i] + row[i - f_bpp]) & 0xFF
+        elif ft == 2:
+            for i in range(stride): row[i] = (row[i] + prev[i]) & 0xFF
+        elif ft == 3:
+            for i in range(stride):
+                a = row[i - f_bpp] if i >= f_bpp else 0
+                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ft == 4:
+            for i in range(stride):
+                a = row[i - f_bpp] if i >= f_bpp else 0
+                c = prev[i - f_bpp] if i >= f_bpp else 0
+                row[i] = (row[i] + paeth(a, prev[i], c)) & 0xFF
+        recon.append(bytes(row))
+        prev = row
+
+    pad = (4 - (w * 3) % 4) % 4
+    pad_b = b"\x00" * pad
+    bmp_rows = bytearray()
+    for y in range(h - 1, -1, -1):
+        row = recon[y]
+        out_row = bytearray(w * 3)
+        for x in range(w):
+            if ct == 2 and bd == 8:
+                r, g, b = row[x*3], row[x*3+1], row[x*3+2]
+            elif ct == 6 and bd == 8:
+                r, g, b = row[x*4], row[x*4+1], row[x*4+2]
+            elif ct == 0 and bd == 8:
+                r = g = b = row[x]
+            elif ct == 4 and bd == 8:
+                r = g = b = row[x*2]
+            elif ct == 3:
+                if bd == 8:
+                    idx = row[x]
+                elif bd == 4:
+                    idx = (row[x >> 1] >> (4 if (x & 1) == 0 else 0)) & 0xF
+                elif bd == 2:
+                    idx = (row[x >> 2] >> (6 - 2 * (x & 3))) & 0x3
+                elif bd == 1:
+                    idx = (row[x >> 3] >> (7 - (x & 7))) & 1
+                else:
+                    idx = 0
+                r, g, b = plte[idx*3], plte[idx*3+1], plte[idx*3+2]
+            else:
+                r = g = b = 128
+            out_row[x*3] = b; out_row[x*3+1] = g; out_row[x*3+2] = r
+        bmp_rows.extend(out_row)
+        bmp_rows.extend(pad_b)
+    img_sz = len(bmp_rows)
+    hdr = struct.pack("<2sIHHI", b"BM", 54 + img_sz, 0, 0, 54)
+    dib = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, img_sz, 2835, 2835, 0, 0)
+    with open(bmp_path, "wb") as f:
+        f.write(hdr + dib + bytes(bmp_rows))
+    return True
+
+src_dir, dst_dir = sys.argv[1], sys.argv[2]
+converted = 0
 for png in sorted(glob.glob(os.path.join(src_dir, "*.png"))):
     base = os.path.splitext(os.path.basename(png))[0]
-    dst_bmp = os.path.join(dst_dir, base + ".bmp")
-    if Image is not None:
-        Image.open(png).convert("RGB").save(dst_bmp, format="BMP")
+    if png_to_bmp(png, os.path.join(dst_dir, base + ".bmp")):
+        converted += 1
+print(f"Converted {converted} classic Windows wallpapers to BMP")
 PY
 
 # 2. B00merang Windows XP GTK themes (Luna, Homestead, Metallic, Royale, Royale Dark, Zune)
