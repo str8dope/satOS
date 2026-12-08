@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +13,9 @@
 #define IDC_RES_1280       211
 #define IDC_RES_1440       212
 #define IDC_RES_1920       213
+#define IDC_MON_AUTO       214
+#define IDC_MON_EXTEND     215
+#define IDC_MON_MIRROR     216
 #define IDC_VOL_DOWN       220
 #define IDC_VOL_MUTE       221
 #define IDC_VOL_UP         222
@@ -24,10 +28,14 @@
 #define IDC_WIFI_LIST      242
 #define IDC_WIFI_PASS      243
 #define IDC_WIFI_CONNECT   244
-#define IDC_INSTALL_DISK   245
+#define IDC_BT_SCAN        245
+#define IDC_UPDATE_CHECK   246
+#define IDC_OPEN_STORE     247
+#define IDC_INSTALL_DISK   248
 #define IDC_CLOSE_BTN      250
 
 #define MAX_WIFI_NETS 24
+#define MAX_BT_DEVS   16
 
 static SatosSysStatus g_st;
 static SatosWifiEntry g_wifis[MAX_WIFI_NETS];
@@ -99,49 +107,54 @@ static LRESULT CALLBACK ctrl_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                   ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                   DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, "Tahoma");
 
-        add_group(hwnd, "Appearance / Desktop Theme", 14, 10, 480, 54);
-        add_btn(hwnd, "satOS Classic (Teal)", 26, 30, 220, 26, IDC_THEME_CLASSIC);
-        add_btn(hwnd, "sat.do Crimson (Dark)", 256, 30, 226, 26, IDC_THEME_CRIMSON);
+        add_group(hwnd, "Appearance / Desktop Theme", 14, 10, 480, 52);
+        add_btn(hwnd, "satOS Classic (Teal)", 26, 28, 220, 26, IDC_THEME_CLASSIC);
+        add_btn(hwnd, "sat.do Crimson (Dark)", 256, 28, 226, 26, IDC_THEME_CRIMSON);
 
-        add_group(hwnd, "Display Resolution (xrandr)", 14, 70, 480, 54);
-        add_btn(hwnd, "1024x768",  26, 90, 106, 26, IDC_RES_1024);
-        add_btn(hwnd, "1280x720", 140, 90, 106, 26, IDC_RES_1280);
-        add_btn(hwnd, "1440x900", 254, 90, 106, 26, IDC_RES_1440);
-        add_btn(hwnd, "1920x1080",368, 90, 114, 26, IDC_RES_1920);
+        add_group(hwnd, "Display Resolution && Multi-Monitor (xrandr)", 14, 68, 480, 82);
+        add_btn(hwnd, "1024x768",  26, 86, 106, 24, IDC_RES_1024);
+        add_btn(hwnd, "1280x720", 140, 86, 106, 24, IDC_RES_1280);
+        add_btn(hwnd, "1440x900", 254, 86, 106, 24, IDC_RES_1440);
+        add_btn(hwnd, "1920x1080",368, 86, 114, 24, IDC_RES_1920);
+        add_btn(hwnd, "Monitors: Auto",   26, 116, 146, 24, IDC_MON_AUTO);
+        add_btn(hwnd, "Monitors: Extend",180, 116, 146, 24, IDC_MON_EXTEND);
+        add_btn(hwnd, "Monitors: Mirror",334, 116, 148, 24, IDC_MON_MIRROR);
 
-        add_group(hwnd, "Audio Mixer & str8do.pe Radio", 14, 130, 480, 54);
-        add_btn(hwnd, "Vol -10%",    26, 150, 96, 26, IDC_VOL_DOWN);
-        add_btn(hwnd, "Mute",       128, 150, 82, 26, IDC_VOL_MUTE);
-        add_btn(hwnd, "Vol +10%",   216, 150, 96, 26, IDC_VOL_UP);
-        add_btn(hwnd, "Play/Pause Radio", 320, 150, 162, 26, IDC_RADIO_TOGGLE);
+        add_group(hwnd, "Audio Mixer && str8do.pe Radio", 14, 156, 480, 52);
+        add_btn(hwnd, "Vol -10%",    26, 174, 96, 26, IDC_VOL_DOWN);
+        add_btn(hwnd, "Mute",       128, 174, 82, 26, IDC_VOL_MUTE);
+        add_btn(hwnd, "Vol +10%",   216, 174, 96, 26, IDC_VOL_UP);
+        add_btn(hwnd, "Play/Pause Radio", 320, 174, 162, 26, IDC_RADIO_TOGGLE);
 
-        add_group(hwnd, "Wi-Fi Networks (NetworkManager)", 14, 190, 480, 124);
+        add_group(hwnd, "Wi-Fi && Bluetooth (NetworkManager / BlueZ)", 14, 214, 480, 120);
         g_lb_wifi = CreateWindowExA(WS_EX_CLIENTEDGE, "LISTBOX", "",
             WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY,
-            26, 210, 456, 62, hwnd, (HMENU)IDC_WIFI_LIST, NULL, NULL);
+            26, 232, 456, 60, hwnd, (HMENU)IDC_WIFI_LIST, NULL, NULL);
         SendMessageA(g_lb_wifi, WM_SETFONT, (WPARAM)g_font_ui, TRUE);
 
-        lbl = CreateWindowA("STATIC", "Password:", WS_CHILD | WS_VISIBLE, 26, 282, 62, 20, hwnd, NULL, NULL, NULL);
+        lbl = CreateWindowA("STATIC", "Key:", WS_CHILD | WS_VISIBLE, 26, 302, 34, 20, hwnd, NULL, NULL, NULL);
         SendMessageA(lbl, WM_SETFONT, (WPARAM)g_font_ui, TRUE);
         g_ed_pass = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_PASSWORD | ES_AUTOHSCROLL,
-            90, 278, 196, 24, hwnd, (HMENU)IDC_WIFI_PASS, NULL, NULL);
+            62, 298, 154, 24, hwnd, (HMENU)IDC_WIFI_PASS, NULL, NULL);
         SendMessageA(g_ed_pass, WM_SETFONT, (WPARAM)g_font_ui, TRUE);
-        add_btn(hwnd, "Scan",    294, 278, 86, 24, IDC_WIFI_SCAN);
-        add_btn(hwnd, "Connect", 386, 278, 96, 24, IDC_WIFI_CONNECT);
+        add_btn(hwnd, "Scan Wi-Fi", 222, 298, 80, 24, IDC_WIFI_SCAN);
+        add_btn(hwnd, "Connect",    308, 298, 76, 24, IDC_WIFI_CONNECT);
+        add_btn(hwnd, "Bluetooth",  390, 298, 92, 24, IDC_BT_SCAN);
 
-        add_group(hwnd, "sat.do / str8do.pe / MSN Gaming Zone", 14, 320, 480, 54);
-        add_btn(hwnd, "sat.do",          26, 340, 100, 26, IDC_ECO_SATDO);
-        add_btn(hwnd, "str8do.pe Radio",132, 340, 114, 26, IDC_ECO_RADIO);
-        add_btn(hwnd, "str8do.pe TV",   252, 340, 106, 26, IDC_ECO_TV);
-        add_btn(hwnd, "Gaming Zone",    364, 340, 118, 26, IDC_ECO_ZONE);
+        add_group(hwnd, "sat.do / str8do.pe / Software && Updates", 14, 340, 480, 52);
+        add_btn(hwnd, "sat.do",          26, 358, 72, 26, IDC_ECO_SATDO);
+        add_btn(hwnd, "Radio/TV",       104, 358, 80, 26, IDC_ECO_RADIO);
+        add_btn(hwnd, "Gaming Zone",    190, 358, 94, 26, IDC_ECO_ZONE);
+        add_btn(hwnd, "Software",       290, 358, 86, 26, IDC_OPEN_STORE);
+        add_btn(hwnd, "Updates",        382, 358, 100, 26, IDC_UPDATE_CHECK);
 
         g_lbl_status = CreateWindowA("STATIC", "Querying satos-bridge...",
-            WS_CHILD | WS_VISIBLE | SS_SUNKEN, 14, 382, 480, 24, hwnd, NULL, NULL, NULL);
+            WS_CHILD | WS_VISIBLE | SS_SUNKEN, 14, 398, 480, 22, hwnd, NULL, NULL, NULL);
         SendMessageA(g_lbl_status, WM_SETFONT, (WPARAM)g_font_ui, TRUE);
 
-        add_btn(hwnd, "Install satOS to Hard Drive...", 14, 414, 224, 26, IDC_INSTALL_DISK);
-        add_btn(hwnd, "Close", 410, 414, 84, 26, IDC_CLOSE_BTN);
+        add_btn(hwnd, "Install satOS to Hard Drive...", 14, 428, 224, 26, IDC_INSTALL_DISK);
+        add_btn(hwnd, "Close", 410, 428, 84, 26, IDC_CLOSE_BTN);
 
         refresh_status_label();
         scan_wifi_networks();
@@ -150,16 +163,15 @@ static LRESULT CALLBACK ctrl_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_COMMAND:
         switch (LOWORD(wp)) {
-        case IDC_THEME_CLASSIC:
-            satos_save_theme_name("classic");
-            return 0;
-        case IDC_THEME_CRIMSON:
-            satos_save_theme_name("crimson");
-            return 0;
+        case IDC_THEME_CLASSIC: satos_save_theme_name("classic"); return 0;
+        case IDC_THEME_CRIMSON: satos_save_theme_name("crimson"); return 0;
         case IDC_RES_1024: bridge_set_resolution("1024x768"); return 0;
         case IDC_RES_1280: bridge_set_resolution("1280x720"); return 0;
         case IDC_RES_1440: bridge_set_resolution("1440x900"); return 0;
         case IDC_RES_1920: bridge_set_resolution("1920x1080"); return 0;
+        case IDC_MON_AUTO:   bridge_set_monitors("auto"); return 0;
+        case IDC_MON_EXTEND: bridge_set_monitors("extend"); return 0;
+        case IDC_MON_MIRROR: bridge_set_monitors("mirror"); return 0;
         case IDC_VOL_DOWN: bridge_set_volume(-10, 0); refresh_status_label(); return 0;
         case IDC_VOL_MUTE: bridge_set_volume(0, 1); refresh_status_label(); return 0;
         case IDC_VOL_UP:   bridge_set_volume(10, 0); refresh_status_label(); return 0;
@@ -182,12 +194,40 @@ static LRESULT CALLBACK ctrl_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             return 0;
         }
+        case IDC_BT_SCAN: {
+            SatosBtEntry devs[MAX_BT_DEVS];
+            int n = bridge_bt_list(devs, MAX_BT_DEVS);
+            char msg[1024] = "";
+            int i;
+            if (n <= 0) {
+                MessageBoxA(hwnd, "No Bluetooth adapter or paired devices detected.", "satOS Bluetooth", MB_OK | MB_ICONINFORMATION);
+            } else {
+                for (i = 0; i < n; i++) {
+                    char line[128];
+                    _snprintf(line, sizeof(line) - 1, "%s  (%s)%s\r\n",
+                              devs[i].name, devs[i].mac, devs[i].connected ? " [Connected]" : "");
+                    line[sizeof(line) - 1] = '\0';
+                    strncat(msg, line, sizeof(msg) - strlen(msg) - 1);
+                }
+                MessageBoxA(hwnd, msg, "satOS Bluetooth Devices", MB_OK | MB_ICONINFORMATION);
+            }
+            return 0;
+        }
+        case IDC_UPDATE_CHECK: {
+            char umsg[512] = "";
+            bridge_update_check(umsg, sizeof(umsg));
+            MessageBoxA(hwnd, umsg[0] ? umsg : "satOS 0.3.0 (Horizon) is up to date.", "satOS Updates", MB_OK | MB_ICONINFORMATION);
+            return 0;
+        }
+        case IDC_OPEN_STORE:
+            ShellExecuteA(NULL, "open", "C:\\satOS\\satos-store.exe", NULL, NULL, SW_SHOWNORMAL);
+            return 0;
         case IDC_ECO_SATDO: bridge_open_url("https://sat.do/"); return 0;
         case IDC_ECO_RADIO: bridge_open_url("https://str8do.pe/radio"); return 0;
         case IDC_ECO_TV:    bridge_open_url("https://str8do.pe/tv"); return 0;
         case IDC_ECO_ZONE:  bridge_exec("/usr/local/bin/satos-zone-launcher"); return 0;
         case IDC_INSTALL_DISK:
-            bridge_exec("xterm -title \"Install satOS\" -e sudo /usr/local/sbin/satos-install");
+            ShellExecuteA(NULL, "open", "C:\\satOS\\satos-setup.exe", NULL, NULL, SW_SHOWNORMAL);
             return 0;
         case IDC_CLOSE_BTN:
             DestroyWindow(hwnd);
@@ -219,7 +259,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
 
     hwnd = CreateWindowA("SATOS_CTRL_PANEL", "satOS Control Panel",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE,
-        170, 80, 514, 480, NULL, NULL, hInst, NULL);
+        170, 68, 514, 496, NULL, NULL, hInst, NULL);
 
     while (GetMessageA(&msg, NULL, 0, 0) > 0) {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE) {

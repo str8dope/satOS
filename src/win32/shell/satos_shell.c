@@ -25,13 +25,18 @@
 #define IDM_DESK_NEW_TXT    2005
 #define IDM_DESK_REFRESH    2006
 #define IDM_DESK_DELETE     2007
-#define IDM_DESK_THEME      2008
-#define IDM_DESK_CONTROL    2009
-#define IDM_DESK_ABOUT      2010
+#define IDM_DESK_RENAME     2008
+#define IDM_DESK_EMPTY_BIN  2009
+#define IDM_DESK_RESET_POS  2010
+#define IDM_DESK_THEME      2011
+#define IDM_DESK_CONTROL    2012
+#define IDM_DESK_ABOUT      2013
 
 #define IDM_WIN_FOCUS       2101
 #define IDM_WIN_MINIMIZE    2102
 #define IDM_WIN_CLOSE       2103
+
+#define IDC_RENAME_EDIT     2201
 
 typedef struct {
     const char *label;
@@ -39,20 +44,23 @@ typedef struct {
     int is_linux;
     int is_url;
     int live_only;
+    int is_trash;
     const char *target;
 } BuiltinIcon;
 
 static const BuiltinIcon g_builtin_icons[] = {
-    { "My Computer",      0, 0, 0, 0, "explorer.exe /root,C:\\" },
-    { "MSN Gaming Zone",  1, 1, 0, 0, "/usr/local/bin/satos-zone-launcher" },
-    { "str8do.pe",        2, 0, 1, 0, "https://str8do.pe/" },
-    { "str8do.pe Radio",  8, 0, 1, 0, "https://str8do.pe/radio" },
-    { "str8do.pe TV",     9, 0, 1, 0, "https://str8do.pe/tv" },
-    { "sat.do",           3, 0, 1, 0, "https://sat.do/" },
-    { "Paint",            4, 0, 0, 0, "C:\\satOS\\reactos\\mspaint.exe" },
-    { "Linux Terminal",   5, 1, 0, 0, "xterm -title \"satOS Terminal\"" },
-    { "Control Panel",    6, 0, 0, 0, "C:\\satOS\\satos-control.exe" },
-    { "Install satOS",    7, 1, 0, 1, "xterm -title \"Install satOS\" -e sudo /usr/local/sbin/satos-install" }
+    { "My Computer",      0,  0, 0, 0, 0, "explorer.exe /root,C:\\" },
+    { "Recycle Bin",      14, 1, 0, 0, 1, "pcmanfm \"$HOME/.local/share/Trash/files\"" },
+    { "Software Center",  16, 0, 0, 0, 0, "C:\\satOS\\satos-store.exe" },
+    { "MSN Gaming Zone",  1,  1, 0, 0, 0, "/usr/local/bin/satos-zone-launcher" },
+    { "str8do.pe",        2,  0, 1, 0, 0, "https://str8do.pe/" },
+    { "str8do.pe Radio",  8,  0, 1, 0, 0, "https://str8do.pe/radio" },
+    { "str8do.pe TV",     9,  0, 1, 0, 0, "https://str8do.pe/tv" },
+    { "sat.do",           3,  0, 1, 0, 0, "https://sat.do/" },
+    { "Paint",            4,  0, 0, 0, 0, "C:\\satOS\\reactos\\mspaint.exe" },
+    { "Linux Terminal",   5,  1, 0, 0, 0, "xterm -title \"satOS Terminal\"" },
+    { "Control Panel",    6,  0, 0, 0, 0, "C:\\satOS\\satos-control.exe" },
+    { "Install satOS",    7,  0, 0, 1, 0, "C:\\satOS\\satos-setup.exe" }
 };
 #define NUM_BUILTIN_ICONS ((int)(sizeof(g_builtin_icons) / sizeof(g_builtin_icons[0])))
 
@@ -64,6 +72,10 @@ typedef struct {
     int is_url;
     int is_dynamic;
     int is_dir;
+    int is_trash;
+    int px;
+    int py;
+    int has_pos;
     HICON hicon;
 } DesktopItem;
 
@@ -92,6 +104,7 @@ static const MenuEntry g_start_main[] = {
     { "Linux Applications", ACT_SUBMENU, NULL, 3 },
     { "Settings",           ACT_SUBMENU, NULL, 4 },
     { "",                   ACT_SEP,     NULL, 0 },
+    { "Software Center",    ACT_WIN32,   "C:\\satOS\\satos-store.exe", 0 },
     { "Run...",             ACT_WIN32,   "C:\\satOS\\satos-run.exe", 0 },
     { "About satOS",        ACT_WIN32,   "C:\\satOS\\satos-about.exe", 0 },
     { "",                   ACT_SEP,     NULL, 0 },
@@ -126,9 +139,9 @@ static const MenuEntry g_sub_win32[] = {
 
 static const MenuEntry g_sub_settings[] = {
     { "satOS Control Panel",         ACT_WIN32,        "C:\\satOS\\satos-control.exe", 0 },
-    { "Wi-Fi & Network Settings",    ACT_WIN32,        "C:\\satOS\\satos-control.exe", 0 },
+    { "Wi-Fi & Bluetooth Settings",  ACT_WIN32,        "C:\\satOS\\satos-control.exe", 0 },
     { "Toggle Classic / Crimson",    ACT_THEME_TOGGLE, NULL, 0 },
-    { "Install satOS to Hard Drive", ACT_LINUX,        "xterm -title \"Install satOS\" -e sudo /usr/local/sbin/satos-install", 0 }
+    { "Install satOS to Hard Drive", ACT_WIN32,        "C:\\satOS\\satos-setup.exe", 0 }
 };
 
 static HINSTANCE g_hinst = NULL;
@@ -137,6 +150,8 @@ static HWND g_hwnd_taskbar = NULL;
 static HWND g_hwnd_start = NULL;
 static HWND g_hwnd_sub = NULL;
 static HWND g_hwnd_vol = NULL;
+static HWND g_hwnd_rename = NULL;
+static WNDPROC g_orig_edit_proc = NULL;
 
 static SatosTheme g_theme;
 static HBITMAP g_wallpaper = NULL;
@@ -147,6 +162,12 @@ static HFONT g_font_vert = NULL;
 static int g_screen_w = 1024;
 static int g_screen_h = 768;
 static int g_selected_icon = -1;
+static int g_rename_idx = -1;
+static int g_drag_idx = -1;
+static int g_drag_active = 0;
+static int g_drag_start_x = 0, g_drag_start_y = 0;
+static int g_drag_off_x = 0, g_drag_off_y = 0;
+
 static int g_start_open = 0;
 static int g_vol_open = 0;
 static int g_hover_main = -1;
@@ -177,20 +198,32 @@ static void close_start_menu(void);
 static void close_vol_popup(void);
 static void reload_theme_and_wallpaper(void);
 static void refresh_desktop_items(void);
+static void finish_inline_rename(int commit);
 
 static int is_live_iso(void) {
     if (g_status.is_live) return 1;
     return (GetFileAttributesA("Z:\\run\\live\\medium") != INVALID_FILE_ATTRIBUTES);
 }
 
-static void get_user_desktop_dir(char *out, size_t sz) {
-    char prof[MAX_PATH] = "";
-    DWORD n = GetEnvironmentVariableA("USERPROFILE", prof, sizeof(prof));
-    if (n > 0 && n < sizeof(prof) - 10) {
-        _snprintf(out, sz - 1, "%s\\Desktop", prof);
-    } else {
-        strncpy(out, "C:\\users\\satos\\Desktop", sz - 1);
+static void get_user_profile_dir(char *out, size_t sz) {
+    DWORD n = GetEnvironmentVariableA("USERPROFILE", out, (DWORD)sz);
+    if (n == 0 || n >= sz) {
+        strncpy(out, "C:\\users\\satos", sz - 1);
+        out[sz - 1] = '\0';
     }
+}
+
+static void get_user_desktop_dir(char *out, size_t sz) {
+    char prof[MAX_PATH];
+    get_user_profile_dir(prof, sizeof(prof));
+    _snprintf(out, sz - 1, "%s\\Desktop", prof);
+    out[sz - 1] = '\0';
+}
+
+static void get_pos_ini_path(char *out, size_t sz) {
+    char prof[MAX_PATH];
+    get_user_profile_dir(prof, sizeof(prof));
+    _snprintf(out, sz - 1, "%s\\.satos-desktop-pos.ini", prof);
     out[sz - 1] = '\0';
 }
 
@@ -211,15 +244,35 @@ static void clear_dynamic_icons(void) {
     g_desk_count = 0;
 }
 
+static void load_item_saved_pos(DesktopItem *it, const char *ini_path) {
+    char val[32] = "";
+    int x = -1, y = -1;
+    GetPrivateProfileStringA("Positions", it->label, "", val, sizeof(val), ini_path);
+    if (val[0] && sscanf(val, "%d,%d", &x, &y) == 2 && x >= 0 && y >= 0) {
+        it->px = x;
+        it->py = y;
+        it->has_pos = 1;
+    }
+}
+
+static void save_item_pos(const DesktopItem *it) {
+    char ini[MAX_PATH], val[32];
+    get_pos_ini_path(ini, sizeof(ini));
+    _snprintf(val, sizeof(val) - 1, "%d,%d", it->px, it->py);
+    val[sizeof(val) - 1] = '\0';
+    WritePrivateProfileStringA("Positions", it->label, val, ini);
+}
+
 static void refresh_desktop_items(void) {
     int i;
     int live = is_live_iso();
-    char desk_dir[MAX_PATH];
-    char pat[MAX_PATH];
+    char desk_dir[MAX_PATH], pat[MAX_PATH], ini[MAX_PATH];
     WIN32_FIND_DATAA fd;
     HANDLE hf;
 
+    if (g_rename_idx >= 0) return; /* Do not disturb active inline rename */
     clear_dynamic_icons();
+    get_pos_ini_path(ini, sizeof(ini));
 
     for (i = 0; i < NUM_BUILTIN_ICONS && g_desk_count < MAX_DESKTOP_ITEMS; i++) {
         DesktopItem *it;
@@ -231,6 +284,8 @@ static void refresh_desktop_items(void) {
         it->icon_kind = g_builtin_icons[i].icon_kind;
         it->is_linux = g_builtin_icons[i].is_linux;
         it->is_url = g_builtin_icons[i].is_url;
+        it->is_trash = g_builtin_icons[i].is_trash;
+        load_item_saved_pos(it, ini);
     }
 
     get_user_desktop_dir(desk_dir, sizeof(desk_dir));
@@ -265,6 +320,7 @@ static void refresh_desktop_items(void) {
             } else {
                 it->icon_kind = 12;
             }
+            load_item_saved_pos(it, ini);
         } while (FindNextFileA(hf, &fd));
         FindClose(hf);
     }
@@ -274,10 +330,8 @@ static void refresh_desktop_items(void) {
 }
 
 static void launch_win32(const char *cmdline) {
-    char buf[512];
-    char exe[256];
-    const char *args = NULL;
-    const char *sp;
+    char buf[512], exe[256];
+    const char *args = NULL, *sp;
 
     if (!cmdline || !cmdline[0]) return;
     strncpy(buf, cmdline, sizeof(buf) - 1);
@@ -352,20 +406,25 @@ static void reload_theme_and_wallpaper(void) {
 }
 
 static void get_icon_rect(int idx, RECT *rc) {
-    int cols_per_col = (g_screen_h - TASKBAR_HEIGHT - 44) / 80;
-    int col, row;
-    if (cols_per_col < 1) cols_per_col = 1;
-    col = idx / cols_per_col;
-    row = idx % cols_per_col;
-    rc->left = 14 + col * 92;
-    rc->top = 14 + row * 80;
+    if (idx >= 0 && idx < g_desk_count && g_desk_items[idx].has_pos) {
+        rc->left = g_desk_items[idx].px;
+        rc->top = g_desk_items[idx].py;
+    } else {
+        int cols_per_col = (g_screen_h - TASKBAR_HEIGHT - 44) / 80;
+        int col, row;
+        if (cols_per_col < 1) cols_per_col = 1;
+        col = idx / cols_per_col;
+        row = idx % cols_per_col;
+        rc->left = 14 + col * 92;
+        rc->top = 14 + row * 80;
+    }
     rc->right = rc->left + 80;
     rc->bottom = rc->top + 70;
 }
 
 static int hit_test_desktop_icon(int mx, int my) {
     int i;
-    for (i = 0; i < g_desk_count; i++) {
+    for (i = g_desk_count - 1; i >= 0; i--) {
         RECT rc;
         get_icon_rect(i, &rc);
         if (mx >= rc.left && mx <= rc.right && my >= rc.top && my <= rc.bottom) {
@@ -426,6 +485,58 @@ static void create_desktop_entry(int is_dir) {
     refresh_desktop_items();
 }
 
+static LRESULT CALLBACK rename_edit_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_RETURN) {
+            finish_inline_rename(1);
+            return 0;
+        }
+        if (wp == VK_ESCAPE) {
+            finish_inline_rename(0);
+            return 0;
+        }
+    } else if (msg == WM_KILLFOCUS) {
+        finish_inline_rename(1);
+    }
+    return CallWindowProcA(g_orig_edit_proc, hwnd, msg, wp, lp);
+}
+
+static void start_inline_rename(int idx) {
+    RECT rc;
+    if (idx < 0 || idx >= g_desk_count || !g_desk_items[idx].is_dynamic) return;
+    finish_inline_rename(0);
+    get_icon_rect(idx, &rc);
+    g_rename_idx = idx;
+    g_hwnd_rename = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", g_desk_items[idx].label,
+        WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_CENTER,
+        rc.left - 4, rc.top + 38, 88, 22, g_hwnd_desktop, (HMENU)IDC_RENAME_EDIT, g_hinst, NULL);
+    SendMessageA(g_hwnd_rename, WM_SETFONT, (WPARAM)g_font_ui, TRUE);
+    g_orig_edit_proc = (WNDPROC)SetWindowLongPtrA(g_hwnd_rename, GWLP_WNDPROC, (LONG_PTR)rename_edit_proc);
+    SetFocus(g_hwnd_rename);
+    SendMessageA(g_hwnd_rename, EM_SETSEL, 0, -1);
+}
+
+static void finish_inline_rename(int commit) {
+    char new_name[96] = "", desk_dir[MAX_PATH], dst[MAX_PATH];
+    int idx = g_rename_idx;
+    HWND ed = g_hwnd_rename;
+    if (idx < 0 || !ed) return;
+    g_rename_idx = -1;
+    g_hwnd_rename = NULL;
+    if (commit) {
+        GetWindowTextA(ed, new_name, sizeof(new_name));
+        if (new_name[0] && strcmp(new_name, g_desk_items[idx].label) != 0 &&
+            strchr(new_name, '\\') == NULL && strchr(new_name, '/') == NULL) {
+            get_user_desktop_dir(desk_dir, sizeof(desk_dir));
+            _snprintf(dst, sizeof(dst) - 1, "%s\\%s", desk_dir, new_name);
+            dst[sizeof(dst) - 1] = '\0';
+            MoveFileA(g_desk_items[idx].target, dst);
+        }
+    }
+    DestroyWindow(ed);
+    refresh_desktop_items();
+}
+
 static void close_start_menu(void) {
     g_start_open = 0;
     g_hover_main = -1;
@@ -451,6 +562,7 @@ static void open_vol_popup(void) {
     close_start_menu();
     g_vol_open = 1;
     SetWindowPos(g_hwnd_vol, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
+    ShowWindow(g_hwnd_vol, SW_SHOW);
     SetForegroundWindow(g_hwnd_vol);
     InvalidateRect(g_hwnd_vol, NULL, TRUE);
 }
@@ -501,6 +613,7 @@ static void open_submenu(int sub_id, int anchor_row_y) {
     g_active_sub = sub_id;
     g_hover_sub = -1;
     SetWindowPos(g_hwnd_sub, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW);
+    ShowWindow(g_hwnd_sub, SW_SHOW);
     InvalidateRect(g_hwnd_sub, NULL, TRUE);
 }
 
@@ -530,7 +643,7 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         return 0;
 
     case WM_TIMER:
-        if (wp == TIMER_DESK_SCAN_ID) {
+        if (wp == TIMER_DESK_SCAN_ID && !g_drag_active) {
             refresh_desktop_items();
         }
         return 0;
@@ -576,6 +689,10 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         SetBkMode(hdc, TRANSPARENT);
         for (i = 0; i < g_desk_count; i++) {
             RECT irc, trc;
+            int ikind = g_desk_items[i].icon_kind;
+            if (g_desk_items[i].is_trash) {
+                ikind = (g_status.trash_count > 0) ? 15 : 14;
+            }
             get_icon_rect(i, &irc);
 
             if (i == g_selected_icon) {
@@ -588,7 +705,7 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
             if (g_desk_items[i].hicon) {
                 DrawIconEx(hdc, irc.left + 24, irc.top + 4, g_desk_items[i].hicon, 32, 32, 0, NULL, DI_NORMAL);
             } else {
-                satos_draw_desktop_icon(hdc, irc.left + 24, irc.top + 4, g_desk_items[i].icon_kind);
+                satos_draw_desktop_icon(hdc, irc.left + 24, irc.top + 4, ikind);
             }
 
             trc.left = irc.left + 2;
@@ -609,13 +726,58 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     }
 
     case WM_LBUTTONDOWN: {
-        int hit = hit_test_desktop_icon(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        int mx = GET_X_LPARAM(lp), my = GET_Y_LPARAM(lp);
+        int hit = hit_test_desktop_icon(mx, my);
         if (g_start_open) close_start_menu();
         if (g_vol_open) close_vol_popup();
+        if (g_rename_idx >= 0) finish_inline_rename(1);
         g_selected_icon = hit;
+        g_drag_idx = hit;
+        g_drag_active = 0;
+        g_drag_start_x = mx;
+        g_drag_start_y = my;
+        if (hit >= 0) {
+            RECT rc;
+            get_icon_rect(hit, &rc);
+            g_drag_off_x = mx - rc.left;
+            g_drag_off_y = my - rc.top;
+            SetCapture(hwnd);
+        }
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
     }
+
+    case WM_MOUSEMOVE:
+        if (g_drag_idx >= 0 && (wp & MK_LBUTTON)) {
+            int mx = GET_X_LPARAM(lp), my = GET_Y_LPARAM(lp);
+            if (!g_drag_active && (abs(mx - g_drag_start_x) > 6 || abs(my - g_drag_start_y) > 6)) {
+                g_drag_active = 1;
+            }
+            if (g_drag_active) {
+                int nx = mx - g_drag_off_x;
+                int ny = my - g_drag_off_y;
+                if (nx < 4) nx = 4;
+                if (ny < 4) ny = 4;
+                if (nx > g_screen_w - 84) nx = g_screen_w - 84;
+                if (ny > g_screen_h - TASKBAR_HEIGHT - 74) ny = g_screen_h - TASKBAR_HEIGHT - 74;
+                g_desk_items[g_drag_idx].px = nx;
+                g_desk_items[g_drag_idx].py = ny;
+                g_desk_items[g_drag_idx].has_pos = 1;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+        }
+        return 0;
+
+    case WM_LBUTTONUP:
+        if (g_drag_idx >= 0) {
+            ReleaseCapture();
+            if (g_drag_active) {
+                save_item_pos(&g_desk_items[g_drag_idx]);
+            }
+            g_drag_idx = -1;
+            g_drag_active = 0;
+        }
+        return 0;
 
     case WM_LBUTTONDBLCLK: {
         int hit = hit_test_desktop_icon(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
@@ -632,6 +794,7 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         int cmd, hit;
         if (g_start_open) close_start_menu();
         if (g_vol_open) close_vol_popup();
+        if (g_rename_idx >= 0) finish_inline_rename(1);
         hit = hit_test_desktop_icon(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
         g_selected_icon = hit;
         InvalidateRect(hwnd, NULL, FALSE);
@@ -640,35 +803,54 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         hm = CreatePopupMenu();
         if (hit >= 0) {
             AppendMenuA(hm, MF_STRING, IDM_DESK_OPEN, "Open");
+            if (g_desk_items[hit].is_trash) {
+                AppendMenuA(hm, MF_STRING, IDM_DESK_EMPTY_BIN, "Empty Recycle Bin");
+            }
             if (g_desk_items[hit].is_dynamic) {
-                AppendMenuA(hm, MF_STRING, IDM_DESK_DELETE, "Delete");
+                AppendMenuA(hm, MF_STRING, IDM_DESK_RENAME, "Rename (F2)");
+                AppendMenuA(hm, MF_STRING, IDM_DESK_DELETE, "Move to Recycle Bin");
             }
             AppendMenuA(hm, MF_SEPARATOR, 0, NULL);
         }
-        AppendMenuA(hm, MF_STRING, IDM_DESK_NEW_DIR,  "New Folder");
-        AppendMenuA(hm, MF_STRING, IDM_DESK_NEW_TXT,  "New Text Document");
-        AppendMenuA(hm, MF_STRING, IDM_DESK_REFRESH,  "Refresh Desktop");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_NEW_DIR,   "New Folder");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_NEW_TXT,   "New Text Document");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_REFRESH,   "Refresh Desktop");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_RESET_POS, "Reset Icon Layout");
         AppendMenuA(hm, MF_SEPARATOR, 0, NULL);
-        AppendMenuA(hm, MF_STRING, IDM_DESK_EXPLORER, "Open File Explorer");
-        AppendMenuA(hm, MF_STRING, IDM_DESK_TERMINAL, "Open Linux Terminal");
-        AppendMenuA(hm, MF_STRING, IDM_DESK_RUN,      "Run...");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_EXPLORER,  "Open File Explorer");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_TERMINAL,  "Open Linux Terminal");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_RUN,       "Run...");
         AppendMenuA(hm, MF_SEPARATOR, 0, NULL);
-        AppendMenuA(hm, MF_STRING, IDM_DESK_THEME,    "Switch Theme (Classic / Crimson)");
-        AppendMenuA(hm, MF_STRING, IDM_DESK_CONTROL,  "satOS Control Panel");
-        AppendMenuA(hm, MF_STRING, IDM_DESK_ABOUT,    "About satOS");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_THEME,     "Switch Theme (Classic / Crimson)");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_CONTROL,   "satOS Control Panel");
+        AppendMenuA(hm, MF_STRING, IDM_DESK_ABOUT,     "About satOS");
         cmd = TrackPopupMenu(hm, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
         DestroyMenu(hm);
 
         if (cmd == IDM_DESK_OPEN && hit >= 0) launch_desktop_icon(hit);
+        else if (cmd == IDM_DESK_RENAME && hit >= 0 && g_desk_items[hit].is_dynamic) {
+            start_inline_rename(hit);
+        }
+        else if (cmd == IDM_DESK_EMPTY_BIN) {
+            if (MessageBoxA(hwnd, "Permanently empty the Recycle Bin?", "Recycle Bin", MB_YESNO | MB_ICONWARNING) == IDYES) {
+                bridge_trash_empty();
+                bridge_get_status(&g_status);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+        }
         else if (cmd == IDM_DESK_DELETE && hit >= 0 && g_desk_items[hit].is_dynamic) {
-            char q[256];
-            _snprintf(q, sizeof(q) - 1, "Delete '%s' from Desktop?", g_desk_items[hit].label);
-            q[sizeof(q) - 1] = '\0';
-            if (MessageBoxA(hwnd, q, "satOS Desktop", MB_YESNO | MB_ICONWARNING) == IDYES) {
+            if (!bridge_trash_move(g_desk_items[hit].label)) {
                 if (g_desk_items[hit].is_dir) RemoveDirectoryA(g_desk_items[hit].target);
                 else DeleteFileA(g_desk_items[hit].target);
-                refresh_desktop_items();
             }
+            bridge_get_status(&g_status);
+            refresh_desktop_items();
+        }
+        else if (cmd == IDM_DESK_RESET_POS) {
+            char ini[MAX_PATH];
+            get_pos_ini_path(ini, sizeof(ini));
+            DeleteFileA(ini);
+            refresh_desktop_items();
         }
         else if (cmd == IDM_DESK_NEW_DIR) create_desktop_entry(1);
         else if (cmd == IDM_DESK_NEW_TXT) create_desktop_entry(0);
@@ -685,6 +867,16 @@ static LRESULT CALLBACK desktop_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     case WM_KEYDOWN:
         if (wp == VK_RETURN && g_selected_icon >= 0) {
             launch_desktop_icon(g_selected_icon);
+            return 0;
+        }
+        if (wp == VK_F2 && g_selected_icon >= 0 && g_desk_items[g_selected_icon].is_dynamic) {
+            start_inline_rename(g_selected_icon);
+            return 0;
+        }
+        if (wp == VK_DELETE && g_selected_icon >= 0 && g_desk_items[g_selected_icon].is_dynamic) {
+            bridge_trash_move(g_desk_items[g_selected_icon].label);
+            bridge_get_status(&g_status);
+            refresh_desktop_items();
             return 0;
         }
         if (wp == VK_F5) {
@@ -705,8 +897,12 @@ static LRESULT CALLBACK taskbar_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 
     case WM_TIMER:
         if (wp == TIMER_POLL_ID) {
+            int prev_trash = g_status.trash_count;
             g_win_count = bridge_get_windows(g_wins, MAX_TASK_WINDOWS);
             bridge_get_status(&g_status);
+            if ((prev_trash > 0) != (g_status.trash_count > 0) && g_hwnd_desktop) {
+                InvalidateRect(g_hwnd_desktop, NULL, FALSE);
+            }
             InvalidateRect(hwnd, NULL, FALSE);
             if (g_vol_open && g_hwnd_vol) InvalidateRect(g_hwnd_vol, NULL, FALSE);
         } else if (wp == TIMER_STRUT_ID) {
@@ -749,7 +945,6 @@ static LRESULT CALLBACK taskbar_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
             DeleteObject(br);
         }
 
-        /* Start button */
         g_rc_start_btn.left = 4;
         g_rc_start_btn.top = 4;
         g_rc_start_btn.right = 86;
@@ -763,7 +958,6 @@ static LRESULT CALLBACK taskbar_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         r.left += 26;
         DrawTextA(hdc, "satOS", -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        /* Quick Launch buttons */
         x = g_rc_start_btn.right + 8;
         SelectObject(hdc, g_font_ui);
         for (i = 0; i < 4; i++) {
@@ -777,14 +971,12 @@ static LRESULT CALLBACK taskbar_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         }
         x += 6;
 
-        /* System tray on the right */
         tray.left = rc.right - tray_w - 4;
         tray.top = 4;
         tray.right = rc.right - 4;
         tray.bottom = rc.bottom - 4;
         satos_draw_3d_box(hdc, &tray, TRUE, g_theme.face);
 
-        /* str8do.pe Radio live mini-widget left of tray */
         g_rc_radio_btn.left = tray.left - radio_w - 6;
         g_rc_radio_btn.top = 4;
         g_rc_radio_btn.right = tray.left - 6;
@@ -809,7 +1001,6 @@ static LRESULT CALLBACK taskbar_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
             DrawTextA(hdc, radio_txt, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
         }
 
-        /* Tray items: Network (+ optional Battery) + Volume + Clock */
         {
             int tx = tray.left + 6;
             RECT net_dot = { tx, tray.top + 8, tx + 8, tray.top + 16 };
@@ -853,7 +1044,6 @@ static LRESULT CALLBACK taskbar_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
             DrawTextA(hdc, clk, -1, &g_rc_tray_clock, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
 
-        /* Live hybrid window switcher (Win32 + Linux windows) */
         task_area_w = g_rc_radio_btn.left - x - 6;
         if (g_win_count > 0 && task_area_w > 40) {
             btn_w = task_area_w / g_win_count;
@@ -1036,9 +1226,7 @@ static LRESULT CALLBACK vol_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     }
 
     case WM_MOUSEMOVE:
-        if (g_vol_dragging) {
-            apply_vol_from_y(GET_Y_LPARAM(lp));
-        }
+        if (g_vol_dragging) apply_vol_from_y(GET_Y_LPARAM(lp));
         return 0;
 
     case WM_LBUTTONUP:
@@ -1082,7 +1270,6 @@ static LRESULT CALLBACK start_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         GetClientRect(hwnd, &rc);
         satos_draw_3d_box(hdc, &rc, FALSE, g_theme.face);
 
-        /* Vertical satOS 0.2 sidebar banner */
         bar.left = 3; bar.top = 3; bar.right = 27; bar.bottom = rc.bottom - 3;
         satos_fill_gradient_v(hdc, &bar, g_theme.banner_top, g_theme.banner_bot);
         SelectObject(hdc, g_font_vert);
@@ -1289,7 +1476,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
 
     g_hwnd_start = CreateWindowExA(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "SATOS_STARTMENU", "satOS StartMenu",
-        WS_POPUP, 2, g_screen_h - TASKBAR_HEIGHT - 260, 228, 260,
+        WS_POPUP, 2, g_screen_h - TASKBAR_HEIGHT - 290, 228, 290,
         NULL, NULL, hInst, NULL);
 
     g_hwnd_sub = CreateWindowExA(

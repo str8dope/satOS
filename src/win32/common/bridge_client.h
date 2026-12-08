@@ -26,6 +26,26 @@ typedef struct {
 } SatosWifiEntry;
 
 typedef struct {
+    char device[64];
+    char size[32];
+    char model[64];
+} SatosDiskEntry;
+
+typedef struct {
+    char id[48];
+    char name[64];
+    char category[32];
+    char desc[160];
+    int installed;
+} SatosStoreEntry;
+
+typedef struct {
+    char mac[32];
+    char name[64];
+    int connected;
+} SatosBtEntry;
+
+typedef struct {
     int online;
     int volume;
     int muted;
@@ -33,6 +53,7 @@ typedef struct {
     int battery_pct;
     int battery_charging;
     int radio_playing;
+    int trash_count;
     char ip[64];
     char wifi_ssid[64];
     char radio_now[96];
@@ -46,10 +67,8 @@ typedef struct {
 int bridge_init(void);
 void bridge_cleanup(void);
 
-/* Low-level request: sends JSON payload (body fields inside {}), returns 1 on success. */
 int bridge_request(const char *cmd, const char *extra_json_fields, char *out_buf, size_t out_sz);
 
-/* High-level helpers */
 int bridge_get_windows(SatosWinEntry *items, int max_items);
 int bridge_get_apps(SatosAppEntry *items, int max_items);
 int bridge_get_status(SatosSysStatus *st);
@@ -60,15 +79,25 @@ int bridge_set_strut(const char *window_title, int bottom_px);
 int bridge_set_volume(int delta, int toggle_mute);
 int bridge_set_volume_abs(int pct);
 int bridge_set_resolution(const char *mode);
+int bridge_set_monitors(const char *layout);
 int bridge_power(const char *action);
 int bridge_wifi_list(SatosWifiEntry *items, int max_items);
 int bridge_wifi_connect(const char *ssid, const char *password, char *err_out, size_t err_sz);
 int bridge_radio_toggle(void);
 
-/* Helper: JSON-escape src into dst */
-void bridge_json_escape(const char *src, char *dst, size_t dst_sz);
+/* v0.3: Installer wizard, Software Center, Recycle Bin, Bluetooth, Updates */
+int bridge_get_disks(SatosDiskEntry *items, int max_items);
+int bridge_install_start(const char *target, const char *hostname, const char *user, const char *password, char *err_out, size_t err_sz);
+int bridge_install_status(int *running, int *rc, int *pct, char *step_out, size_t step_sz, char *log_out, size_t log_sz);
+int bridge_store_list(SatosStoreEntry *items, int max_items);
+int bridge_store_action(const char *app_id, const char *action, char *msg_out, size_t msg_sz);
+int bridge_trash_move(const char *filename);
+int bridge_trash_empty(void);
+int bridge_bt_list(SatosBtEntry *items, int max_items);
+int bridge_bt_connect(const char *mac, char *err_out, size_t err_sz);
+int bridge_update_check(char *out_msg, size_t out_sz);
 
-/* Helper: extract string or int field from flat JSON object */
+void bridge_json_escape(const char *src, char *dst, size_t dst_sz);
 int bridge_json_get_str(const char *json, const char *key, char *out, size_t out_sz);
 int bridge_json_get_int(const char *json, const char *key, int *out_val);
 

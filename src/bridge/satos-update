@@ -1,0 +1,33 @@
+#!/bin/bash
+# satos-update: OTA OS & package updater for satOS.
+# Usage: satos-update [--check | --apply]
+set -euo pipefail
+
+MODE="${1:---check}"
+CUR_VER="$(grep -E '^VERSION_ID=' /etc/os-release 2>/dev/null | cut -d= -f2 | tr -d '"' || echo 0.3.0)"
+ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
+
+case "$MODE" in
+    --check)
+        UPGRADABLE=0
+        if command -v apt-get >/dev/null 2>&1; then
+            UPGRADABLE="$(apt-get -s upgrade 2>/dev/null | awk '/^[0-9]+ upgraded/{print $1; exit}')"
+            UPGRADABLE="${UPGRADABLE:-0}"
+        fi
+        echo "satOS $CUR_VER ($ARCH) - $UPGRADABLE Debian/Wine packages upgradable. Run 'sudo satos-update --apply' to update."
+        ;;
+    --apply)
+        if [ "$(id -u)" -ne 0 ]; then
+            echo "Run with sudo: sudo satos-update --apply" >&2
+            exit 1
+        fi
+        echo "Updating satOS $CUR_VER ($ARCH) packages..."
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
+        echo "satOS update complete."
+        ;;
+    *)
+        echo "Usage: satos-update [--check|--apply]" >&2
+        exit 2
+        ;;
+esac

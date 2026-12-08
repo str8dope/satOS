@@ -4,9 +4,9 @@
 #include <windows.h>
 
 #define SATOS_NAME         "satOS"
-#define SATOS_VERSION      "0.2.0"
-#define SATOS_CODENAME     "Orbit"
-#define SATOS_TITLE_SHORT  "satOS 0.2"
+#define SATOS_VERSION      "0.3.0"
+#define SATOS_CODENAME     "Horizon"
+#define SATOS_TITLE_SHORT  "satOS 0.3"
 #define SATOS_TAGLINE      "Win32/Linux Operating System - sat.do"
 
 #define WM_SATOS_THEME_CHANGED (WM_APP + 42)
@@ -175,6 +175,39 @@ static inline void satos_draw_desktop_icon(HDC hdc, int x, int y, int kind) {
         br = CreateSolidBrush(RGB(120, 130, 145)); FillRect(hdc, &r, br); DeleteObject(br);
         r.left = x + 9; r.top = y + 19; r.right = x + 19; r.bottom = y + 21;
         br = CreateSolidBrush(RGB(120, 130, 145)); FillRect(hdc, &r, br); DeleteObject(br);
+        break;
+    case 14: /* Recycle Bin (Empty) */
+    case 15: /* Recycle Bin (Full) */
+        r.left = x + 6; r.top = y + 8; r.right = x + 26; r.bottom = y + 29;
+        br = CreateSolidBrush(RGB(196, 204, 212)); FillRect(hdc, &r, br); DeleteObject(br);
+        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
+        r.left = x + 4; r.top = y + 5; r.right = x + 28; r.bottom = y + 9;
+        br = CreateSolidBrush(RGB(172, 180, 188)); FillRect(hdc, &r, br); DeleteObject(br);
+        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
+        if (kind == 15) {
+            r.left = x + 9; r.top = y + 2; r.right = x + 22; r.bottom = y + 7;
+            br = CreateSolidBrush(RGB(250, 250, 240)); FillRect(hdc, &r, br); DeleteObject(br);
+        }
+        r.left = x + 10; r.top = y + 12; r.right = x + 13; r.bottom = y + 25;
+        br = CreateSolidBrush(RGB(34, 150, 84)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 15; r.top = y + 12; r.right = x + 18; r.bottom = y + 25;
+        br = CreateSolidBrush(RGB(34, 150, 84)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 20; r.top = y + 12; r.right = x + 23; r.bottom = y + 25;
+        br = CreateSolidBrush(RGB(34, 150, 84)); FillRect(hdc, &r, br); DeleteObject(br);
+        break;
+    case 16: /* satOS Software Center */
+        r.left = x + 4; r.top = y + 8; r.right = x + 28; r.bottom = y + 29;
+        br = CreateSolidBrush(RGB(18, 42, 86)); FillRect(hdc, &r, br); DeleteObject(br);
+        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
+        pen = CreatePen(PS_SOLID, 2, RGB(212, 208, 200));
+        oldp = (HPEN)SelectObject(hdc, pen);
+        MoveToEx(hdc, x + 11, y + 8, NULL);
+        LineTo(hdc, x + 11, y + 3);
+        LineTo(hdc, x + 21, y + 3);
+        LineTo(hdc, x + 21, y + 8);
+        SelectObject(hdc, oldp);
+        DeleteObject(pen);
+        satos_draw_emblem(hdc, x + 10, y + 13, 12);
         break;
     default: /* Install satOS */
         r.left = x + 3; r.top = y + 3; r.right = x + 29; r.bottom = y + 29;

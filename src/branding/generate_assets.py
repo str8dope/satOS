@@ -265,11 +265,11 @@ def render_wallpaper(w, h, style="classic"):
 
     if style == "grub":
         draw_emblem(buf, w, h, w // 2, 140, 56, emblem)
-        draw_text(buf, w, h, w // 2 - 90, 224, "satOS 0.2", 3, text_col, 0.95)
+        draw_text(buf, w, h, w // 2 - 90, 224, "satOS 0.3", 3, text_col, 0.95)
         draw_text(buf, w, h, w // 2 - 140, 256, "WIN32/LINUX - SAT.DO", 2, (180, 194, 212), 0.9)
     else:
         draw_emblem(buf, w, h, w - 120, h - 182, 42, emblem)
-        draw_text(buf, w, h, w - 186, h - 122, "satOS 0.2", 2, text_col, 0.92)
+        draw_text(buf, w, h, w - 186, h - 122, "satOS 0.3", 2, text_col, 0.92)
         draw_text(buf, w, h, w - 196, h - 100, "WIN32/LINUX", 2, text_col, 0.65)
     return buf
 

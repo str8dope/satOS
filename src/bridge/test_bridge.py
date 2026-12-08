@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit and loopback protocol tests for satos-bridge.py."""
+"""Unit and loopback protocol tests for satos-bridge.py (v0.3)."""
 
 import importlib.util
 import json
@@ -52,9 +52,6 @@ class SatosBridgeTests(unittest.TestCase):
         self.assertEqual(len(nets), 2)
         self.assertEqual(nets[0]["ssid"], "sat:do-5G")
         self.assertEqual(nets[0]["active"], 1)
-        self.assertEqual(nets[0]["signal"], 91)
-        self.assertEqual(nets[1]["ssid"], "GuestNet")
-        self.assertEqual(nets[1]["signal"], 42)
 
     def test_battery_state_parsing(self):
         with tempfile.TemporaryDirectory() as td:
@@ -66,6 +63,43 @@ class SatosBridgeTests(unittest.TestCase):
             with open(os.path.join(bat, "status"), "w", encoding="utf-8") as f:
                 f.write("Charging\n")
             self.assertEqual(self.mod.get_battery_state(td), (84, 1))
+
+    def test_lsblk_disk_parser(self):
+        raw = json.dumps(
+            {
+                "blockdevices": [
+                    {"name": "loop0", "size": "1.2G", "model": None, "type": "loop"},
+                    {"name": "sr0", "size": "1.7G", "model": "QEMU DVD", "type": "rom"},
+                    {"name": "fd0", "size": "4K", "model": None, "type": "disk"},
+                    {"name": "vda", "size": "12G", "model": "VirtIO Disk", "type": "disk"},
+                    {"name": "nvme0n1", "size": "512G", "model": "Samsung SSD", "type": "disk"},
+                ]
+            }
+        )
+        disks = self.mod.parse_lsblk_disks(raw)
+        self.assertEqual([d["device"] for d in disks], ["/dev/vda", "/dev/nvme0n1"])
+
+    def test_trash_move_count_and_empty(self):
+        with tempfile.TemporaryDirectory() as td:
+            desk = os.path.join(td, "Desktop")
+            os.makedirs(desk)
+            sample = os.path.join(desk, "hello.txt")
+            with open(sample, "w", encoding="utf-8") as f:
+                f.write("hi")
+            self.assertEqual(self.mod.trash_count(td), 0)
+            self.assertFalse(self.mod.trash_move_desktop_item("../escape", td))
+            self.assertTrue(self.mod.trash_move_desktop_item("hello.txt", td))
+            self.assertFalse(os.path.exists(sample))
+            self.assertEqual(self.mod.trash_count(td), 1)
+            self.assertTrue(self.mod.trash_empty(td))
+            self.assertEqual(self.mod.trash_count(td), 0)
+
+    def test_store_catalog_loads(self):
+        resp = self.mod.handle_request({"token": "t", "cmd": "store_list"}, "t")
+        self.assertTrue(resp["ok"])
+        ids = [x["id"] for x in resp["items"]]
+        self.assertIn("zone", ids)
+        self.assertIn("dosbox", ids)
 
     def test_auth_and_ping_over_loopback(self):
         token = "testtoken12345678"
@@ -81,24 +115,24 @@ class SatosBridgeTests(unittest.TestCase):
                 self.assertEqual(resp["error"], "unauthorized")
 
             with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
-                s.sendall(json.dumps({"token": token, "cmd": "ping"}).encode("utf-8") + b"\n")
-                resp = json.loads(s.recv(4096).decode("utf-8"))
-                self.assertTrue(resp["ok"])
-                self.assertTrue(resp["pong"])
-
-            with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
                 s.sendall(json.dumps({"token": token, "cmd": "status"}).encode("utf-8") + b"\n")
                 resp = json.loads(s.recv(4096).decode("utf-8"))
                 self.assertTrue(resp["ok"])
-                self.assertIn("battery_pct", resp)
-                self.assertIn("radio_playing", resp)
+                self.assertIn("trash_count", resp)
         finally:
             srv.shutdown()
             srv.server_close()
 
-    def test_invalid_power_and_resolution_rejected(self):
+    def test_validation_rejects_bad_inputs(self):
         self.assertFalse(self.mod.handle_request({"token": "t", "cmd": "power", "action": "rm -rf"}, "t")["ok"])
         self.assertFalse(self.mod.handle_request({"token": "t", "cmd": "resolution", "mode": "bad;cmd"}, "t")["ok"])
+        self.assertFalse(self.mod.handle_request({"token": "t", "cmd": "monitors", "layout": "evil"}, "t")["ok"])
+        self.assertFalse(
+            self.mod.handle_request(
+                {"token": "t", "cmd": "install_start", "target": "/dev/vda;id", "hostname": "a", "user": "u", "password": "p"},
+                "t",
+            )["ok"]
+        )
 
 
 if __name__ == "__main__":

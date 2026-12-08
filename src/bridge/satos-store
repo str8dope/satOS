@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""satos-store: Curated open-source Win32 & Linux Software Center backend for satOS."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+
+CATALOG = [
+    {
+        "id": "zone",
+        "name": "MSN Gaming Zone",
+        "category": "sat.do / Gaming",
+        "desc": "Official signed MSN Gaming Zone client (zone.com.do) with Wine + zone: protocol integration.",
+        "check_win": "Program Files/Internet Gaming Zone/zone.exe",
+        "install_cmd": "/usr/local/bin/satos-zone-launcher",
+        "launch_cmd": "/usr/local/bin/satos-zone-launcher",
+    },
+    {
+        "id": "winetricks-dx",
+        "name": "DirectX 9 & VC++ Runtimes",
+        "category": "Win32 Runtimes",
+        "desc": "Installs DirectX 9 (d3dx9) and core fonts via winetricks for classic Win32 games.",
+        "check_cmd": "",
+        "install_cmd": "xterm -title 'Installing Win32 Runtimes' -e bash -lc 'winetricks -q corefonts d3dx9; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "xterm -title 'Winetricks' -e winetricks --gui",
+    },
+    {
+        "id": "dosbox",
+        "name": "DOSBox",
+        "category": "Retro Gaming",
+        "desc": "Classic x86 DOS emulator for 1980s-1990s PC games with IPX/serial netplay support.",
+        "check_cmd": "dosbox",
+        "install_cmd": "xterm -title 'Install DOSBox' -e bash -lc 'sudo apt-get update && sudo apt-get install -y dosbox; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "dosbox",
+    },
+    {
+        "id": "retroarch",
+        "name": "RetroArch",
+        "category": "Retro Gaming",
+        "desc": "Open-source multi-system retro game frontend with shaders and controller support.",
+        "check_cmd": "retroarch",
+        "install_cmd": "xterm -title 'Install RetroArch' -e bash -lc 'sudo apt-get update && sudo apt-get install -y retroarch; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "retroarch",
+    },
+    {
+        "id": "vlc",
+        "name": "VLC Media Player",
+        "category": "Multimedia",
+        "desc": "Universal open-source video, audio, and live stream player.",
+        "check_cmd": "vlc",
+        "install_cmd": "xterm -title 'Install VLC' -e bash -lc 'sudo apt-get update && sudo apt-get install -y vlc; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "vlc",
+    },
+    {
+        "id": "audacity",
+        "name": "Audacity",
+        "category": "Creative / Audio",
+        "desc": "Multi-track audio editor and recorder for creators and producers.",
+        "check_cmd": "audacity",
+        "install_cmd": "xterm -title 'Install Audacity' -e bash -lc 'sudo apt-get update && sudo apt-get install -y audacity; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "audacity",
+    },
+    {
+        "id": "gimp",
+        "name": "GIMP",
+        "category": "Creative / Image",
+        "desc": "GNU Image Manipulation Program for raster graphics, sprites, and photo editing.",
+        "check_cmd": "gimp",
+        "install_cmd": "xterm -title 'Install GIMP' -e bash -lc 'sudo apt-get update && sudo apt-get install -y gimp; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "gimp",
+    },
+    {
+        "id": "geany",
+        "name": "Geany IDE",
+        "category": "Developer Tools",
+        "desc": "Fast, lightweight code editor and IDE with classic desktop ergonomics.",
+        "check_cmd": "geany",
+        "install_cmd": "xterm -title 'Install Geany' -e bash -lc 'sudo apt-get update && sudo apt-get install -y geany; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "geany",
+    },
+    {
+        "id": "7zip",
+        "name": "7-Zip Archive Utility",
+        "category": "Utilities",
+        "desc": "High-compression open-source archiver for .7z, .zip, .cab, and .iso files.",
+        "check_cmd": "7z",
+        "install_cmd": "xterm -title 'Install 7-Zip' -e bash -lc 'sudo apt-get update && sudo apt-get install -y 7zip; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "xterm -title '7-Zip' -e bash -lc '7z --help; exec bash'",
+    },
+    {
+        "id": "libreoffice",
+        "name": "LibreOffice Suite",
+        "category": "Productivity",
+        "desc": "Open-source documents, spreadsheets, and presentations compatible with MS Office formats.",
+        "check_cmd": "libreoffice",
+        "install_cmd": "xterm -title 'Install LibreOffice' -e bash -lc 'sudo apt-get update && sudo apt-get install -y libreoffice; echo Done - Press Enter; read -r _'",
+        "launch_cmd": "libreoffice",
+    },
+]
+
+
+def is_installed(item):
+    cmd = item.get("check_cmd")
+    if cmd and shutil.which(cmd):
+        return 1
+    win_rel = item.get("check_win")
+    if win_rel:
+        prefix = os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine")
+        for base in ("drive_c", "drive_c/Program Files (x86)"):
+            if os.path.isfile(os.path.join(prefix, base, win_rel)):
+                return 1
+    return 0
+
+
+def list_catalog():
+    out = []
+    for item in CATALOG:
+        out.append(
+            {
+                "id": item["id"],
+                "name": item["name"],
+                "category": item["category"],
+                "desc": item["desc"],
+                "installed": is_installed(item),
+            }
+        )
+    return out
+
+
+def run_action(app_id, action):
+    found = next((x for x in CATALOG if x["id"] == app_id), None)
+    if not found:
+        return False, f"Unknown package: {app_id}"
+    cmd = found["install_cmd"] if action == "install" else found["launch_cmd"]
+    subprocess.Popen(["/bin/bash", "-lc", cmd], start_new_session=True)
+    verb = "Installing" if action == "install" else "Launching"
+    return True, f"{verb} {found['name']}..."
+
+
+def main():
+    ap = argparse.ArgumentParser(description="satOS Software Center CLI")
+    ap.add_argument("action", choices=["list", "install", "launch"])
+    ap.add_argument("app_id", nargs="?", default="")
+    args = ap.parse_args()
+
+    if args.action == "list":
+        print(json.dumps(list_catalog(), indent=2))
+        return 0
+    ok, msg = run_action(args.app_id, args.action)
+    print(msg)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

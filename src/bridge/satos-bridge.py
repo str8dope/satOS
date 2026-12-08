@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""satOS Linux <-> Win32 Hybrid Bridge Daemon (v0.2).
+"""satOS Linux <-> Win32 Hybrid Bridge Daemon (v0.3).
 
-Listens on 127.0.0.1:<port> with per-session 0600 token auth and bridges
-Win32 desktop components to X11 EWMH window management, .desktop apps,
-PulseAudio/ALSA volume, xrandr display modes, NetworkManager Wi-Fi,
-laptop battery state, live str8do.pe Radio playback, and ACPI power.
+Loopback-only, per-session 0600 token-authenticated IPC bridging Win32 desktop
+components to X11 EWMH, .desktop apps, PulseAudio/ALSA, xrandr multi-monitor,
+NetworkManager Wi-Fi, BlueZ Bluetooth, battery telemetry, str8do.pe Radio,
+Recycle Bin Trash, satos-install wizard, satos-store catalog, and satos-update.
 """
 
 import argparse
 import glob
+import importlib.machinery
+import importlib.util
 import json
 import os
 import platform
@@ -34,6 +36,10 @@ _RADIO_STREAM_URL = ""
 _RADIO_LAST_FETCH = 0.0
 _WINE_VER_CACHE = None
 
+_INST_LOCK = threading.Lock()
+_INST_PROC = None
+_INST_LOG = "/tmp/satos-gui-install.log"
+
 
 def run_cmd(args, timeout=3.0):
     try:
@@ -50,15 +56,27 @@ def run_cmd(args, timeout=3.0):
         return 1, "", str(exc)
 
 
+def load_store_module():
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "satos-store"),
+        "/usr/local/bin/satos-store",
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            loader = importlib.machinery.SourceFileLoader("satos_store_mod", p)
+            spec = importlib.util.spec_from_loader("satos_store_mod", loader)
+            mod = importlib.util.module_from_spec(spec)
+            loader.exec_module(mod)
+            return mod
+    return None
+
+
 def parse_xprop_string(raw):
     m = re.search(r'=\s*"(.*)"', raw)
-    if m:
-        return m.group(1)
-    return ""
+    return m.group(1) if m else ""
 
 
 def parse_desktop_file(path):
-    """Parse a freedesktop .desktop file into {name, exec} or None."""
     in_entry = False
     name = ""
     exec_cmd = ""
@@ -79,8 +97,7 @@ def parse_desktop_file(path):
                 if not in_entry or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                k = k.strip()
-                v = v.strip()
+                k, v = k.strip(), v.strip()
                 if k == "Type":
                     entry_type = v
                 elif k == "Name" and not name:
@@ -98,7 +115,6 @@ def parse_desktop_file(path):
 
     if entry_type != "Application" or no_display or hidden or not name or not exec_cmd:
         return None
-
     cleaned = re.sub(r"\s+%[a-zA-Z]", "", exec_cmd).strip()
     if not cleaned:
         return None
@@ -133,12 +149,10 @@ def list_desktop_apps(search_dirs=None, limit=20):
 
 
 def list_ewmh_windows():
-    """Return all user top-level X11 + Wine windows via xprop."""
     rc, out, _ = run_cmd(["xprop", "-root", "_NET_CLIENT_LIST"])
     if rc != 0 or "#" not in out:
         return []
-    ids_part = out.split("#", 1)[1].strip()
-    xids = [tok.strip().rstrip(",") for tok in ids_part.split(",") if tok.strip()]
+    xids = [tok.strip().rstrip(",") for tok in out.split("#", 1)[1].split(",") if tok.strip()]
 
     active_xid = 0
     rc_a, out_a, _ = run_cmd(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
@@ -156,13 +170,11 @@ def list_ewmh_windows():
             continue
         if xid == 0:
             continue
-
         rc_w, prop_out, _ = run_cmd(
             ["xprop", "-id", hex(xid), "_NET_WM_NAME", "WM_NAME", "WM_CLASS", "_NET_WM_STATE", "_NET_WM_WINDOW_TYPE"]
         )
         if rc_w != 0:
             continue
-
         if "_NET_WM_WINDOW_TYPE_DOCK" in prop_out or "_NET_WM_WINDOW_TYPE_DESKTOP" in prop_out:
             continue
         if "_NET_WM_STATE_SKIP_TASKBAR" in prop_out:
@@ -178,7 +190,6 @@ def list_ewmh_windows():
                 title = parse_xprop_string(line)
             elif line.startswith("WM_CLASS"):
                 wm_class = line
-
         if not title or title in SHELL_TITLES:
             continue
 
@@ -276,34 +287,33 @@ def adjust_audio(delta=0, toggle_mute=False, set_pct=None):
     if set_pct is not None:
         pct = max(0, min(100, int(set_pct)))
         if shutil.which("pactl"):
-            run_cmd(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
-            run_cmd(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"])
+            run_cmd(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"], timeout=1.0)
+            run_cmd(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{pct}%"], timeout=1.0)
             return True
         if shutil.which("amixer"):
-            run_cmd(["amixer", "set", "Master", "unmute"])
-            run_cmd(["amixer", "set", "Master", f"{pct}%"])
+            run_cmd(["amixer", "set", "Master", "unmute"], timeout=1.0)
+            run_cmd(["amixer", "set", "Master", f"{pct}%"], timeout=1.0)
             return True
         return False
 
     if shutil.which("pactl"):
         if toggle_mute:
-            run_cmd(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+            run_cmd(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], timeout=1.0)
         if delta != 0:
             sign = "+" if delta > 0 else "-"
-            run_cmd(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{sign}{abs(int(delta))}%"])
+            run_cmd(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{sign}{abs(int(delta))}%"], timeout=1.0)
         return True
     if shutil.which("amixer"):
         if toggle_mute:
-            run_cmd(["amixer", "set", "Master", "toggle"])
+            run_cmd(["amixer", "set", "Master", "toggle"], timeout=1.0)
         if delta != 0:
             op = f"{abs(int(delta))}%+" if delta > 0 else f"{abs(int(delta))}%-"
-            run_cmd(["amixer", "set", "Master", op])
+            run_cmd(["amixer", "set", "Master", op], timeout=1.0)
         return True
     return False
 
 
 def get_battery_state(power_dir="/sys/class/power_supply"):
-    """Return (battery_pct, charging_flag). (-1, 0) when no battery exists."""
     if not os.path.isdir(power_dir):
         return -1, 0
     for bat in sorted(glob.glob(os.path.join(power_dir, "BAT*"))):
@@ -325,13 +335,11 @@ def get_battery_state(power_dir="/sys/class/power_supply"):
 
 
 def parse_nmcli_wifi(raw_text):
-    """Parse `nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list` lines."""
     seen = set()
     items = []
     for line in raw_text.splitlines():
         if not line.strip():
             continue
-        # Handle escaped colons (\:) in SSIDs cleanly
         parts = re.split(r"(?<!\\):", line)
         if len(parts) < 4:
             continue
@@ -354,9 +362,7 @@ def list_wifi_networks():
     if not shutil.which("nmcli"):
         return []
     rc, out, _ = run_cmd(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"], timeout=8.0)
-    if rc != 0:
-        return []
-    return parse_nmcli_wifi(out)
+    return parse_nmcli_wifi(out) if rc == 0 else []
 
 
 def get_active_wifi_ssid():
@@ -387,15 +393,176 @@ def connect_wifi(ssid, password=""):
     return False, (err or out or "Wi-Fi connection failed").strip()[:140]
 
 
+def list_bt_devices():
+    if not shutil.which("bluetoothctl"):
+        return []
+    rc, out, _ = run_cmd(["bluetoothctl", "devices"], timeout=2.0)
+    if rc != 0:
+        return []
+    items = []
+    for line in out.splitlines():
+        m = re.match(r"Device\s+([0-9A-Fa-f:]{17})\s+(.*)", line.strip())
+        if not m:
+            continue
+        mac, name = m.group(1), m.group(2).strip()
+        rc_i, info, _ = run_cmd(["bluetoothctl", "info", mac], timeout=1.5)
+        conn = 1 if (rc_i == 0 and "Connected: yes" in info) else 0
+        items.append({"mac": mac, "name": name[:60], "connected": conn})
+    return items
+
+
+def connect_bt(mac):
+    if not re.match(r"^[0-9A-Fa-f:]{17}$", mac):
+        return False, "Invalid Bluetooth MAC"
+    if not shutil.which("bluetoothctl"):
+        return False, "bluetoothctl unavailable"
+    rc, out, err = run_cmd(["bluetoothctl", "connect", mac], timeout=10.0)
+    return (rc == 0), (err or out).strip()[:140]
+
+
+def get_trash_dir(home=None):
+    base = home or os.path.expanduser("~")
+    return os.path.join(base, ".local", "share", "Trash", "files")
+
+
+def trash_count(home=None):
+    td = get_trash_dir(home)
+    if not os.path.isdir(td):
+        return 0
+    try:
+        return len([x for x in os.listdir(td) if not x.startswith(".")])
+    except OSError:
+        return 0
+
+
+def trash_move_desktop_item(name, home=None):
+    if not name or "/" in name or "\\" in name or name in (".", ".."):
+        return False
+    base = home or os.path.expanduser("~")
+    src = os.path.join(base, "Desktop", name)
+    if not os.path.exists(src):
+        return False
+    td = get_trash_dir(base)
+    os.makedirs(td, exist_ok=True)
+    dst = os.path.join(td, name)
+    if os.path.exists(dst):
+        dst = os.path.join(td, f"{int(time.time())}-{name}")
+    shutil.move(src, dst)
+    return True
+
+
+def trash_empty(home=None):
+    td = get_trash_dir(home)
+    if not os.path.isdir(td):
+        return True
+    for entry in os.listdir(td):
+        p = os.path.join(td, entry)
+        try:
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+            else:
+                os.unlink(p)
+        except OSError:
+            pass
+    return True
+
+
+def parse_lsblk_disks(raw_json):
+    try:
+        data = json.loads(raw_json)
+    except json.JSONDecodeError:
+        return []
+    items = []
+    for dev in data.get("blockdevices", []):
+        if dev.get("type") != "disk":
+            continue
+        name = str(dev.get("name", ""))
+        if not name or name.startswith("fd") or name.startswith("loop") or name.startswith("sr") or name.startswith("zram"):
+            continue
+        path = f"/dev/{name}" if not name.startswith("/dev/") else name
+        size = str(dev.get("size") or "")
+        model = str(dev.get("model") or "Disk").strip()
+        items.append({"device": path, "size": size[:28], "model": model[:60]})
+    return items
+
+
+def list_install_disks():
+    rc, out, _ = run_cmd(["lsblk", "-J", "-d", "-o", "NAME,SIZE,MODEL,TYPE"], timeout=3.0)
+    if rc != 0:
+        return []
+    return parse_lsblk_disks(out)
+
+
+def start_gui_install(target, hostname, user, password):
+    global _INST_PROC
+    if not re.match(r"^/dev/[a-zA-Z0-9_-]+$", target):
+        return False, "Invalid target block device"
+    if not re.match(r"^[a-zA-Z0-9][a-zA-Z0-9-]{0,31}$", hostname):
+        return False, "Invalid hostname"
+    if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", user):
+        return False, "Invalid username (lowercase letters/digits)"
+    if not password:
+        return False, "Password required"
+
+    with _INST_LOCK:
+        if _INST_PROC is not None and _INST_PROC.poll() is None:
+            return False, "Installation already in progress"
+        logf = open(_INST_LOG, "w", encoding="utf-8")
+        _INST_PROC = subprocess.Popen(
+            [
+                "sudo", "-n", "/usr/local/sbin/satos-install",
+                "--target", target,
+                "--yes",
+                "--hostname", hostname,
+                "--user", user,
+                "--password", password,
+            ],
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    return True, "started"
+
+
+def get_gui_install_status():
+    with _INST_LOCK:
+        proc = _INST_PROC
+    running = 1 if (proc is not None and proc.poll() is None) else 0
+    rc = 0 if proc is None else (0 if running else int(proc.returncode or 0))
+    txt = ""
+    if os.path.isfile(_INST_LOG):
+        try:
+            with open(_INST_LOG, "r", encoding="utf-8", errors="replace") as f:
+                txt = f.read()[-2400:]
+        except OSError:
+            pass
+
+    pct = 10
+    step = "Starting satos-install..."
+    for marker, p, label in [
+        ("[1/5]", 18, "Step 1/5: Partitioning target drive..."),
+        ("[2/5]", 45, "Step 2/5: Extracting satOS filesystem..."),
+        ("[3/5]", 70, "Step 3/5: Writing /etc/fstab and user settings..."),
+        ("[4/5]", 85, "Step 4/5: Installing GRUB bootloader..."),
+        ("[5/5]", 96, "Step 5/5: Syncing and finalizing..."),
+        ("installation complete", 100, "satOS installation complete!"),
+    ]:
+        if marker in txt:
+            pct = p
+            step = label
+    if not running and rc == 0 and txt:
+        pct = 100
+    return {"ok": True, "running": running, "rc": rc, "pct": pct, "step": step, "log": txt}
+
+
 def _fetch_radio_metadata():
-    """Fetch live str8do.pe Radio now-playing metadata (or top trending track fallback)."""
     global _RADIO_NOW, _RADIO_STREAM_URL, _RADIO_LAST_FETCH
     now = time.time()
     if now - _RADIO_LAST_FETCH < 30.0:
         return
     _RADIO_LAST_FETCH = now
     try:
-        req = urllib.request.Request("https://api.str8do.pe/radio/stations", headers={"User-Agent": "satOS/0.2"})
+        req = urllib.request.Request("https://api.str8do.pe/radio/stations", headers={"User-Agent": "satOS/0.3"})
         with urllib.request.urlopen(req, timeout=3) as r:
             data = json.loads(r.read().decode("utf-8", errors="replace"))
         stations = data.get("data", []) if isinstance(data, dict) else []
@@ -403,7 +570,7 @@ def _fetch_radio_metadata():
             sid = stations[0].get("id")
             if sid is not None:
                 req2 = urllib.request.Request(
-                    f"https://api.str8do.pe/radio/stations/{sid}/now", headers={"User-Agent": "satOS/0.2"}
+                    f"https://api.str8do.pe/radio/stations/{sid}/now", headers={"User-Agent": "satOS/0.3"}
                 )
                 with urllib.request.urlopen(req2, timeout=3) as r2:
                     nd = json.loads(r2.read().decode("utf-8", errors="replace"))
@@ -417,10 +584,9 @@ def _fetch_radio_metadata():
     except Exception:
         pass
 
-    # Fallback: latest trending track from str8do.pe API when live station queue is paused
     try:
         req = urllib.request.Request(
-            "https://api.str8do.pe/v1/tracks/trending?limit=1", headers={"User-Agent": "satOS/0.2"}
+            "https://api.str8do.pe/v1/tracks/trending?limit=1", headers={"User-Agent": "satOS/0.3"}
         )
         with urllib.request.urlopen(req, timeout=3) as r:
             data = json.loads(r.read().decode("utf-8", errors="replace"))
@@ -464,7 +630,6 @@ def toggle_radio():
                 start_new_session=True,
             )
             return True, 1
-    # Fallback: open str8do.pe/radio in browser
     open_url("https://str8do.pe/radio")
     return True, 0
 
@@ -472,7 +637,7 @@ def toggle_radio():
 def get_network_state():
     ip = ""
     online = 0
-    rc, out, _ = run_cmd(["ip", "-4", "-o", "addr", "show", "scope", "global"])
+    rc, out, _ = run_cmd(["ip", "-4", "-o", "addr", "show", "scope", "global"], timeout=1.0)
     if rc == 0:
         for line in out.splitlines():
             m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)", line)
@@ -533,6 +698,7 @@ def get_system_status():
         "battery_charging": bat_chg,
         "radio_playing": radio_playing,
         "radio_now": radio_now,
+        "trash_count": trash_count(),
         "is_live": 1 if os.path.isdir("/run/live/medium") else 0,
         "kernel": platform.release(),
         "arch": platform.machine(),
@@ -574,6 +740,30 @@ def set_resolution(mode):
     return rc2 == 0
 
 
+def set_monitors(layout):
+    if layout not in ("auto", "extend", "mirror"):
+        return False
+    rc, out, _ = run_cmd(["xrandr", "--current"])
+    if rc != 0:
+        return False
+    outs = [line.split()[0] for line in out.splitlines() if " connected" in line]
+    if not outs:
+        return False
+    if layout == "auto" or len(outs) == 1:
+        rc2, _, _ = run_cmd(["xrandr", "--auto"])
+        return rc2 == 0
+    cmd = ["xrandr", "--output", outs[0], "--auto"]
+    for extra in outs[1:]:
+        if layout == "extend":
+            cmd.extend(["--output", extra, "--auto", "--right-of", outs[0]])
+        else:
+            cmd.extend(["--output", extra, "--auto", "--same-as", outs[0]])
+    rc2, _, _ = run_cmd(cmd)
+    if rc2 == 0:
+        set_taskbar_strut("satOS Taskbar", 34)
+    return rc2 == 0
+
+
 def handle_request(req, expected_token):
     if not isinstance(req, dict):
         return {"ok": False, "error": "invalid_request"}
@@ -583,19 +773,14 @@ def handle_request(req, expected_token):
     cmd = req.get("cmd", "")
     if cmd == "ping":
         return {"ok": True, "pong": True}
-
     if cmd == "windows":
         return {"ok": True, "items": list_ewmh_windows()}
-
     if cmd == "apps":
         return {"ok": True, "items": list_desktop_apps()}
-
     if cmd == "status":
         return get_system_status()
-
     if cmd == "set_strut":
-        ok = set_taskbar_strut(req.get("title", "satOS Taskbar"), int(req.get("bottom", 34)))
-        return {"ok": ok}
+        return {"ok": set_taskbar_strut(req.get("title", "satOS Taskbar"), int(req.get("bottom", 34)))}
 
     if cmd == "window_action":
         action = req.get("action", "")
@@ -604,14 +789,11 @@ def handle_request(req, expected_token):
             return {"ok": False, "error": "bad_xid"}
         hx = hex(xid)
         if action == "focus":
-            rc, _, _ = run_cmd(["wmctrl", "-i", "-a", hx])
-            return {"ok": rc == 0}
+            return {"ok": run_cmd(["wmctrl", "-i", "-a", hx])[0] == 0}
         if action == "minimize":
-            rc, _, _ = run_cmd(["xdotool", "windowminimize", str(xid)])
-            return {"ok": rc == 0}
+            return {"ok": run_cmd(["xdotool", "windowminimize", str(xid)])[0] == 0}
         if action == "close":
-            rc, _, _ = run_cmd(["wmctrl", "-i", "-c", hx])
-            return {"ok": rc == 0}
+            return {"ok": run_cmd(["wmctrl", "-i", "-c", hx])[0] == 0}
         return {"ok": False, "error": "unknown_action"}
 
     if cmd == "open_url":
@@ -649,17 +831,49 @@ def handle_request(req, expected_token):
 
     if cmd == "wifi_list":
         return {"ok": True, "items": list_wifi_networks()}
-
     if cmd == "wifi_connect":
         ok, msg = connect_wifi(str(req.get("ssid", "")), str(req.get("password", "")))
         return {"ok": ok, "error": "" if ok else msg}
-
+    if cmd == "bt_list":
+        return {"ok": True, "items": list_bt_devices()}
+    if cmd == "bt_connect":
+        ok, msg = connect_bt(str(req.get("mac", "")))
+        return {"ok": ok, "error": "" if ok else msg}
     if cmd == "radio_toggle":
         ok, playing = toggle_radio()
         return {"ok": ok, "radio_playing": playing}
-
     if cmd == "resolution":
         return {"ok": set_resolution(str(req.get("mode", "")))}
+    if cmd == "monitors":
+        return {"ok": set_monitors(str(req.get("layout", "")))}
+    if cmd == "trash_move":
+        return {"ok": trash_move_desktop_item(str(req.get("name", "")))}
+    if cmd == "trash_empty":
+        return {"ok": trash_empty()}
+    if cmd == "disks":
+        return {"ok": True, "items": list_install_disks()}
+    if cmd == "install_start":
+        ok, msg = start_gui_install(
+            str(req.get("target", "")),
+            str(req.get("hostname", "satos")),
+            str(req.get("user", "satos")),
+            str(req.get("password", "")),
+        )
+        return {"ok": ok, "error": "" if ok else msg}
+    if cmd == "install_status":
+        return get_gui_install_status()
+    if cmd == "store_list":
+        sm = load_store_module()
+        return {"ok": sm is not None, "items": sm.list_catalog() if sm else []}
+    if cmd == "store_action":
+        sm = load_store_module()
+        if not sm:
+            return {"ok": False, "message": "satos-store module unavailable"}
+        ok, msg = sm.run_action(str(req.get("id", "")), str(req.get("action", "install")))
+        return {"ok": ok, "message": msg}
+    if cmd == "update_check":
+        rc, out, _ = run_cmd(["/usr/local/bin/satos-update", "--check"], timeout=6.0)
+        return {"ok": rc == 0, "message": out.strip()[:480]}
 
     if cmd == "power":
         action = req.get("action", "")

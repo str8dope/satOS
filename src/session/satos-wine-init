@@ -20,7 +20,7 @@ if [ ! -f "$WINEPREFIX/system.reg" ]; then
 fi
 
 # Ensure C:\satOS has latest satOS Win32 shell, apps, branding assets, and ReactOS userland
-if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-shell.exe" ]; then
+if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-shell.exe" ] || [ ! -f "$WINEPREFIX/drive_c/satOS/satos-setup.exe" ] || [ ! -f "$WINEPREFIX/drive_c/satOS/satos-store.exe" ]; then
     mkdir -p "$WINEPREFIX/drive_c/satOS/assets" "$WINEPREFIX/drive_c/satOS/reactos"
     if [ -d "$SATOS_BIN_SRC" ]; then
         cp -f "$SATOS_BIN_SRC"/*.exe "$WINEPREFIX/drive_c/satOS/" 2>/dev/null || true
@@ -60,8 +60,8 @@ Windows Registry Editor Version 5.00
 "GrabFullscreen"="N"
 
 [HKEY_CURRENT_USER\Software\satOS]
-"Version"="0.2.0"
-"Codename"="Orbit"
+"Version"="0.3.0"
+"Codename"="Horizon"
 "Theme"="classic"
 
 [HKEY_CURRENT_USER\Control Panel\Colors]

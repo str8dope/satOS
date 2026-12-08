@@ -1,0 +1,46 @@
+name: satOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross-compiler toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 make python3
+
+      - name: Compile all 7 Win32 userland binaries (-Wall -Wextra)
+        run: |
+          make -C src/win32 clean all
+          ls -lh src/win32/bin/
+
+      - name: Verify deterministic branding asset generator
+        run: python3 src/branding/generate_assets.py --out /tmp/satos-ci-assets --verify
+
+      - name: Shell script syntax check (bash -n)
+        run: |
+          for f in \
+            build/build-iso.sh \
+            build/fetch-reactos.sh \
+            src/bridge/satos-run \
+            src/bridge/satos-zone-launcher \
+            src/bridge/satos-update \
+            src/session/satos-session \
+            src/session/satos-wayland-session \
+            src/session/satos-wine-init \
+            src/installer/satos-install \
+            vm/run-vm.sh; do
+            bash -n "$f"
+            echo "OK $f"
+          done
+
+      - name: Run satos-bridge unit tests
+        run: python3 -m unittest discover -s src/bridge -p "test_*.py" -v

@@ -1,26 +1,29 @@
-# satOS 0.2.0 (Orbit) Release Notes
+# satOS 0.3.0 (Horizon) Release Notes
 
 ## Highlights
 
-- **Dual-Architecture Bootable Hybrid ISOs (Legacy BIOS + UEFI)**:
-  - `satos-0.2.0-amd64.iso`: Debian 13 (`trixie`) + Linux `6.12` + WineHQ `11.0` WoW64 (runs 64-bit, 32-bit, and Win16 `.exe` apps) + optional `labwc` Wayland session.
-  - `satos-0.2.0-i386.iso`: Debian 12 (`bookworm`) + Linux `6.1` `686-pae` + native 32-bit WineHQ `11.0`.
-- **v0.2 Win32 Classic Desktop (`satos-shell.exe`)**:
-  - Dynamic `~/Desktop` enumeration with real embedded `.exe`/`.ico` icon extraction (`ExtractIconExA`), right-click `New Folder` / `New Text Document` / `Delete` / `Refresh`.
-  - Hybrid bottom taskbar showing both Win32 (`[W]`) and native Linux (`[L]`) windows live via `satos-bridge.py`, plus interactive vertical volume slider popup, laptop battery indicator, and live `str8do.pe` Radio play/pause tray widget (`mpv`).
-  - Upgraded `satOS Control Panel` (`satos-control.exe`) with NetworkManager Wi-Fi scanner & connector, theme toggle (`Classic` / `Crimson`), `xrandr` display switcher, audio/radio controls, and disk installer trigger.
-- **3D Gaming & Bare-Metal Hardware Stack**:
-  - Mesa OpenGL & Vulkan drivers (`amd64` + `i386` multiarch), `winetricks`, `cabextract`, `firmware-linux-free`, `wpasupplicant`/`iw`, `zstd`, and Plymouth boot splash.
-- **ReactOS 0.4.15 Open-Source Userland**:
-  - `mspaint.exe`, `calc.exe`, `notepad.exe`, `wordpad.exe`, `taskmgr.exe`, `sol.exe`, `spider.exe`, `cards.dll`, `winmine.exe`, `charmap.exe`, `ros-cmd.exe`.
-- **Hard-Drive Disk Installer (`satos-install`)**:
-  - Interactive or unattended (`--target /dev/vda --yes`) installation to GPT (BIOS + UEFI removable) on `amd64` and MBR (BIOS) on `i386`.
+- **Classic Win32 GUI Installer Wizard (`satos-setup.exe`)**:
+  - 5-step Windows 98/2000-style installer wizard: Welcome -> Target Drive Picker (`lsblk`) -> Hostname & User Account -> Live Progress Bar & Log -> Reboot Now.
+  - Installs GPT (BIOS + UEFI removable) on `amd64` and MBR (BIOS) on `i386` via `satos-install`.
+- **satOS Software Center (`satos-store.exe` + `satos-store`)**:
+  - One-click Win32 app catalog for MSN Gaming Zone, DirectX 9 / corefonts (`winetricks`), DOSBox, RetroArch, VLC, Audacity, GIMP, Geany, 7-Zip, and LibreOffice.
+- **Daily-Driver Win32 Desktop (`satos-shell.exe`)**:
+  - Recycle Bin with empty/full desktop icons, move-to-Trash (`~/.local/share/Trash/files`), and `Empty Recycle Bin`.
+  - Drag-to-reposition desktop icons with persistent positions (`~/.satos-desktop-pos.ini`) + `Reset Icon Layout`.
+  - Inline `F2` / right-click Rename on desktop files and folders.
+  - Dynamic `~/Desktop` scanning with embedded `.exe`/`.ico` icon extraction (`ExtractIconExA`).
+  - Hybrid taskbar tracking both Win32 (`[W]`) and Linux (`[L]`) windows, interactive vertical volume slider, laptop battery indicator, and live `str8do.pe` Radio tray widget.
+- **Bare-Metal Hardware & Gaming Completeness**:
+  - Added `firmware-iwlwifi`, `firmware-realtek`, `firmware-amd-graphics`, `firmware-misc-nonfree`, `bluez`, and `mesa-utils` alongside Mesa OpenGL/Vulkan (`amd64` + `i386` multiarch), `winetricks`, `cabextract`, `mpv`, and Plymouth.
+  - Upgraded `satOS Control Panel` (`satos-control.exe`) with NetworkManager Wi-Fi, BlueZ Bluetooth scanner, Multi-Monitor (`Auto` / `Extend` / `Mirror`) `xrandr` controls, and OTA Update checker (`satos-update`).
+- **Verified E2E on Real KVM/QEMU**:
+  - Verified Legacy BIOS, UEFI (OVMF), GPT/UEFI + MBR/BIOS hard-drive installation, `labwc` Wayland compositor on `amd64`, Mesa OpenGL (`glxinfo`), official signed MSN Gaming Zone `zonesetup.exe`, and ReactOS `sol.exe` + `mspaint.exe` inside Wine 11.0.
 
-## Flashing to a USB Drive for Physical Hardware
+## Flashing to a USB Drive
 
 - **Linux / macOS**:
   ```bash
-  sudo dd if=satos-0.2.0-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+  sudo dd if=satos-0.3.0-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
   ```
-- **Windows**: Write with [Rufus](https://rufus.ie/) in **DD Image** mode or copy the ISO directly onto a **Ventoy** USB drive.
+- **Windows**: Write with Rufus (DD Image mode) or copy onto a Ventoy USB stick.
 - Default live credentials: user `satos` / password `satos` (auto-logs in on TTY1 into the Win32 desktop).

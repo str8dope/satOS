@@ -321,23 +321,57 @@ print(s.recv(16384).decode().strip())
         report["checks"]["hybrid_screenshot"] = shot2
         assert has_wine and has_linux, f"Expected BOTH Wine and Linux windows, got: {items}"
 
-        # Interactive UI check 2: Open Control Panel + switch theme to Crimson & verify!
+        # Interactive UI check 2: Open Control Panel + Software Center + Setup Wizard + test Recycle Bin!
         ctrl_script = r'''
 TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token)
 export DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK"
-wine reg add "HKCU\Software\satOS" /v Theme /t REG_SZ /d crimson /f >/dev/null 2>&1
 nohup wine "C:\\satOS\\satos-control.exe" >/tmp/ctrl.log 2>&1 &
-sleep 5
+nohup wine "C:\\satOS\\satos-store.exe" >/tmp/store.log 2>&1 &
+nohup wine "C:\\satOS\\satos-setup.exe" >/tmp/setup.log 2>&1 &
+sleep 6
+echo "===CTRL==="
 DISPLAY=:0 xdotool search --onlyvisible --name "satOS Control Panel" || true
+echo "===STORE==="
+DISPLAY=:0 xdotool search --onlyvisible --name "satOS Software Center" || true
+echo "===SETUP==="
+DISPLAY=:0 xdotool search --onlyvisible --name "satOS 0.3 Setup Wizard" || true
+echo "===TRASH_TEST==="
+python3 -c "
+import json, socket
+def call(payload):
+    s = socket.create_connection(('127.0.0.1', 47320), 2)
+    payload['token'] = '$TOK'
+    s.sendall((json.dumps(payload) + '\n').encode())
+    r = json.loads(s.recv(4096).decode())
+    s.close()
+    return r
+print('MOVE:', call({'cmd': 'trash_move', 'name': 'Notes.txt'}))
+print('ST_FULL:', call({'cmd': 'status'})['trash_count'])
+print('EMPTY:', call({'cmd': 'trash_empty'}))
+print('ST_EMPTY:', call({'cmd': 'status'})['trash_count'])
+"
 '''
-        _, ctrl_out, _ = ssh_run(args.ssh_port, ctrl_script, timeout=30)
-        report["checks"]["control_panel_opened"] = any(line.strip().isdigit() for line in ctrl_out.splitlines())
-        shot3 = capture_shot(qmp_sock, args.out, "04-control-panel")
+        _, ctrl_out, _ = ssh_run(args.ssh_port, ctrl_script, timeout=45)
+        report["checks"]["v03_ui_out"] = ctrl_out
+        report["checks"]["control_panel_opened"] = "===CTRL===\n" in ctrl_out and any(
+            l.strip().isdigit() for l in ctrl_out.split("===CTRL===")[1].split("===STORE===")[0].splitlines()
+        )
+        report["checks"]["store_opened"] = any(
+            l.strip().isdigit() for l in ctrl_out.split("===STORE===")[1].split("===SETUP===")[0].splitlines()
+        )
+        report["checks"]["setup_wizard_opened"] = any(
+            l.strip().isdigit() for l in ctrl_out.split("===SETUP===")[1].split("===TRASH_TEST===")[0].splitlines()
+        )
+        report["checks"]["trash_roundtrip"] = ("ST_FULL: 1" in ctrl_out and "ST_EMPTY: 0" in ctrl_out)
+        shot3 = capture_shot(qmp_sock, args.out, "04-v03-apps")
         report["checks"]["control_screenshot"] = shot3
         assert report["checks"]["control_panel_opened"], "satOS Control Panel did not open"
+        assert report["checks"]["store_opened"], "satOS Software Center did not open"
+        assert report["checks"]["setup_wizard_opened"], "satOS 0.3 Setup Wizard did not open"
+        assert report["checks"]["trash_roundtrip"], f"Recycle Bin roundtrip failed: {ctrl_out}"
 
         report["verdict"] = "PASS"
-        print(f"[satos-test] PASS ({args.arch}/{mode}): {len(items)} hybrid windows, Start Menu + Control Panel + dynamic desktop verified")
+        print(f"[satos-test] PASS ({args.arch}/{mode}): {len(items)} hybrid windows, Start Menu + Control Panel + Store + Setup Wizard + Trash verified")
     except Exception as exc:
         report["verdict"] = "FAIL"
         report["error"] = str(exc)

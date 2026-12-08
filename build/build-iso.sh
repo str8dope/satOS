@@ -8,8 +8,8 @@ set -euo pipefail
 ARCH="amd64"
 WORK="/work"
 SRC="/src"
-VERSION="0.2.0"
-CODENAME="orbit"
+VERSION="0.3.0"
+CODENAME="horizon"
 REPACK=0
 
 while [ $# -gt 0 ]; do
@@ -157,7 +157,13 @@ apt-get install -y --no-install-recommends \
     $EXTRA_ARCH_PKGS \
     libgl1-mesa-dri \
     mesa-vulkan-drivers \
+    mesa-utils \
     firmware-linux-free \
+    firmware-iwlwifi \
+    firmware-realtek \
+    firmware-amd-graphics \
+    firmware-misc-nonfree \
+    bluez \
     wpasupplicant \
     iw \
     rfkill \
@@ -244,6 +250,8 @@ mkdir -p "$ROOTFS/usr/local/lib/satos" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/loca
 install -m 0755 "$SRC/src/bridge/satos-bridge.py"        "$ROOTFS/usr/local/lib/satos/satos-bridge.py"
 install -m 0755 "$SRC/src/bridge/satos-run"              "$ROOTFS/usr/local/bin/satos-run"
 install -m 0755 "$SRC/src/bridge/satos-eco"              "$ROOTFS/usr/local/bin/satos-eco"
+install -m 0755 "$SRC/src/bridge/satos-store"            "$ROOTFS/usr/local/bin/satos-store"
+install -m 0755 "$SRC/src/bridge/satos-update"           "$ROOTFS/usr/local/bin/satos-update"
 install -m 0755 "$SRC/src/bridge/satos-zone-launcher"    "$ROOTFS/usr/local/bin/satos-zone-launcher"
 install -m 0755 "$SRC/src/session/satos-wine-init"       "$ROOTFS/usr/local/bin/satos-wine-init"
 install -m 0755 "$SRC/src/session/satos-session"         "$ROOTFS/usr/local/bin/satos-session"
@@ -294,7 +302,7 @@ cat > /etc/ssh/sshd_config.d/90-satos-live.conf <<SEOF
 PermitRootLogin yes
 PasswordAuthentication yes
 SEOF
-systemctl enable ssh NetworkManager systemd-binfmt || true
+systemctl enable ssh NetworkManager systemd-binfmt bluetooth || true
 plymouth-set-default-theme text || true
 
 # Pre-initialize /home/satos/.wine directly in squashfs so live-boot uses

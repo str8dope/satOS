@@ -107,7 +107,7 @@ void bridge_json_escape(const char *src, char *dst, size_t dst_sz) {
 int bridge_request(const char *cmd, const char *extra_json_fields, char *out_buf, size_t out_sz) {
     SOCKET s;
     struct sockaddr_in addr;
-    DWORD timeout_ms = 1200;
+    DWORD timeout_ms = 2500;
     char req[2048];
     char tok_esc[256];
     int req_len;
@@ -316,6 +316,7 @@ int bridge_get_status(SatosSysStatus *st) {
     bridge_json_get_int(resp, "battery_pct", &st->battery_pct);
     bridge_json_get_int(resp, "battery_charging", &st->battery_charging);
     bridge_json_get_int(resp, "radio_playing", &st->radio_playing);
+    bridge_json_get_int(resp, "trash_count", &st->trash_count);
     bridge_json_get_str(resp, "ip", st->ip, sizeof(st->ip));
     bridge_json_get_str(resp, "wifi_ssid", st->wifi_ssid, sizeof(st->wifi_ssid));
     bridge_json_get_str(resp, "radio_now", st->radio_now, sizeof(st->radio_now));
@@ -393,6 +394,16 @@ int bridge_set_resolution(const char *mode) {
     return bridge_request("resolution", body, resp, sizeof(resp));
 }
 
+int bridge_set_monitors(const char *layout) {
+    char esc[64];
+    char body[128];
+    char resp[512];
+    bridge_json_escape(layout, esc, sizeof(esc));
+    _snprintf(body, sizeof(body) - 1, "\"layout\":\"%s\"", esc);
+    body[sizeof(body) - 1] = '\0';
+    return bridge_request("monitors", body, resp, sizeof(resp));
+}
+
 int bridge_power(const char *action) {
     char esc[64];
     char body[128];
@@ -450,4 +461,177 @@ int bridge_wifi_connect(const char *ssid, const char *password, char *err_out, s
 int bridge_radio_toggle(void) {
     char resp[512];
     return bridge_request("radio_toggle", NULL, resp, sizeof(resp));
+}
+
+int bridge_get_disks(SatosDiskEntry *items, int max_items) {
+    char resp[8192];
+    char obj[512];
+    const char *p;
+    int count = 0;
+
+    if (!bridge_request("disks", NULL, resp, sizeof(resp))) return 0;
+    p = strstr(resp, "\"items\"");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    if (!p) return 0;
+    p++;
+
+    while (count < max_items && (p = next_object_in_array(p, obj, sizeof(obj))) != NULL) {
+        memset(&items[count], 0, sizeof(SatosDiskEntry));
+        bridge_json_get_str(obj, "device", items[count].device, sizeof(items[count].device));
+        bridge_json_get_str(obj, "size", items[count].size, sizeof(items[count].size));
+        bridge_json_get_str(obj, "model", items[count].model, sizeof(items[count].model));
+        if (items[count].device[0]) count++;
+    }
+    return count;
+}
+
+int bridge_install_start(const char *target, const char *hostname, const char *user, const char *password, char *err_out, size_t err_sz) {
+    char t_e[128], h_e[128], u_e[128], p_e[256], body[768], resp[1024];
+    int ok = 0;
+    bridge_json_escape(target, t_e, sizeof(t_e));
+    bridge_json_escape(hostname, h_e, sizeof(h_e));
+    bridge_json_escape(user, u_e, sizeof(u_e));
+    bridge_json_escape(password, p_e, sizeof(p_e));
+    _snprintf(body, sizeof(body) - 1,
+              "\"target\":\"%s\",\"hostname\":\"%s\",\"user\":\"%s\",\"password\":\"%s\"",
+              t_e, h_e, u_e, p_e);
+    body[sizeof(body) - 1] = '\0';
+    if (!bridge_request("install_start", body, resp, sizeof(resp))) {
+        if (err_out && err_sz) strncpy(err_out, "satos-bridge unreachable", err_sz - 1);
+        return 0;
+    }
+    bridge_json_get_int(resp, "ok", &ok);
+    if (!ok && err_out && err_sz) {
+        if (!bridge_json_get_str(resp, "error", err_out, err_sz)) {
+            strncpy(err_out, "Failed to start installer", err_sz - 1);
+        }
+    }
+    return ok != 0;
+}
+
+int bridge_install_status(int *running, int *rc, int *pct, char *step_out, size_t step_sz, char *log_out, size_t log_sz) {
+    char resp[4096];
+    if (!bridge_request("install_status", NULL, resp, sizeof(resp))) return 0;
+    if (running) bridge_json_get_int(resp, "running", running);
+    if (rc) bridge_json_get_int(resp, "rc", rc);
+    if (pct) bridge_json_get_int(resp, "pct", pct);
+    if (step_out && step_sz) {
+        step_out[0] = '\0';
+        bridge_json_get_str(resp, "step", step_out, step_sz);
+    }
+    if (log_out && log_sz) {
+        log_out[0] = '\0';
+        bridge_json_get_str(resp, "log", log_out, log_sz);
+    }
+    return 1;
+}
+
+int bridge_store_list(SatosStoreEntry *items, int max_items) {
+    char resp[16384];
+    char obj[1024];
+    const char *p;
+    int count = 0;
+
+    if (!bridge_request("store_list", NULL, resp, sizeof(resp))) return 0;
+    p = strstr(resp, "\"items\"");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    if (!p) return 0;
+    p++;
+
+    while (count < max_items && (p = next_object_in_array(p, obj, sizeof(obj))) != NULL) {
+        memset(&items[count], 0, sizeof(SatosStoreEntry));
+        bridge_json_get_str(obj, "id", items[count].id, sizeof(items[count].id));
+        bridge_json_get_str(obj, "name", items[count].name, sizeof(items[count].name));
+        bridge_json_get_str(obj, "category", items[count].category, sizeof(items[count].category));
+        bridge_json_get_str(obj, "desc", items[count].desc, sizeof(items[count].desc));
+        bridge_json_get_int(obj, "installed", &items[count].installed);
+        if (items[count].id[0]) count++;
+    }
+    return count;
+}
+
+int bridge_store_action(const char *app_id, const char *action, char *msg_out, size_t msg_sz) {
+    char id_e[96], ac_e[48], body[256], resp[1024];
+    int ok = 0;
+    bridge_json_escape(app_id, id_e, sizeof(id_e));
+    bridge_json_escape(action, ac_e, sizeof(ac_e));
+    _snprintf(body, sizeof(body) - 1, "\"id\":\"%s\",\"action\":\"%s\"", id_e, ac_e);
+    body[sizeof(body) - 1] = '\0';
+    if (!bridge_request("store_action", body, resp, sizeof(resp))) return 0;
+    bridge_json_get_int(resp, "ok", &ok);
+    if (msg_out && msg_sz) {
+        msg_out[0] = '\0';
+        bridge_json_get_str(resp, "message", msg_out, msg_sz);
+    }
+    return ok != 0;
+}
+
+int bridge_trash_move(const char *filename) {
+    char esc[256], body[320], resp[512];
+    int ok = 0;
+    bridge_json_escape(filename, esc, sizeof(esc));
+    _snprintf(body, sizeof(body) - 1, "\"name\":\"%s\"", esc);
+    body[sizeof(body) - 1] = '\0';
+    if (!bridge_request("trash_move", body, resp, sizeof(resp))) return 0;
+    bridge_json_get_int(resp, "ok", &ok);
+    return ok != 0;
+}
+
+int bridge_trash_empty(void) {
+    char resp[512];
+    int ok = 0;
+    if (!bridge_request("trash_empty", NULL, resp, sizeof(resp))) return 0;
+    bridge_json_get_int(resp, "ok", &ok);
+    return ok != 0;
+}
+
+int bridge_bt_list(SatosBtEntry *items, int max_items) {
+    char resp[8192];
+    char obj[512];
+    const char *p;
+    int count = 0;
+
+    if (!bridge_request("bt_list", NULL, resp, sizeof(resp))) return 0;
+    p = strstr(resp, "\"items\"");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    if (!p) return 0;
+    p++;
+
+    while (count < max_items && (p = next_object_in_array(p, obj, sizeof(obj))) != NULL) {
+        memset(&items[count], 0, sizeof(SatosBtEntry));
+        bridge_json_get_str(obj, "mac", items[count].mac, sizeof(items[count].mac));
+        bridge_json_get_str(obj, "name", items[count].name, sizeof(items[count].name));
+        bridge_json_get_int(obj, "connected", &items[count].connected);
+        if (items[count].mac[0]) count++;
+    }
+    return count;
+}
+
+int bridge_bt_connect(const char *mac, char *err_out, size_t err_sz) {
+    char esc[64], body[128], resp[512];
+    int ok = 0;
+    bridge_json_escape(mac, esc, sizeof(esc));
+    _snprintf(body, sizeof(body) - 1, "\"mac\":\"%s\"", esc);
+    body[sizeof(body) - 1] = '\0';
+    if (!bridge_request("bt_connect", body, resp, sizeof(resp))) return 0;
+    bridge_json_get_int(resp, "ok", &ok);
+    if (!ok && err_out && err_sz) {
+        bridge_json_get_str(resp, "error", err_out, err_sz);
+    }
+    return ok != 0;
+}
+
+int bridge_update_check(char *out_msg, size_t out_sz) {
+    char resp[2048];
+    int ok = 0;
+    if (!bridge_request("update_check", NULL, resp, sizeof(resp))) return 0;
+    bridge_json_get_int(resp, "ok", &ok);
+    if (out_msg && out_sz) {
+        out_msg[0] = '\0';
+        bridge_json_get_str(resp, "message", out_msg, out_sz);
+    }
+    return ok != 0;
 }

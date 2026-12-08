@@ -34,7 +34,7 @@ if [ ! -f "$SQUASH" ]; then
 fi
 
 echo "=========================================="
-echo "  satOS 0.2 (Orbit) Disk Installer"
+echo "  satOS 0.3 (Horizon) Disk Installer"
 echo "=========================================="
 lsblk -d -o NAME,SIZE,MODEL,TYPE | grep -E "NAME|disk" || true
 echo ""
