@@ -193,7 +193,20 @@ def main():
             report["session_log"] = log_out
             raise RuntimeError("satos-shell.exe / openbox / satos-bridge did not start in time")
 
-        time.sleep(4)
+        # Wait until X11 actually maps the Win32 satOS Taskbar window before taking the screenshot
+        mapped = False
+        t1 = time.time()
+        while time.time() - t1 < 60:
+            rc_m, out_m, _ = ssh_run(args.ssh_port, "DISPLAY=:0 xdotool search --name '^satOS Taskbar$' 2>/dev/null || true")
+            if rc_m == 0 and any(line.strip().isdigit() for line in out_m.splitlines()):
+                mapped = True
+                break
+            time.sleep(2)
+        if not mapped:
+            _, log_out, _ = ssh_run(args.ssh_port, "tail -n 60 ~/.satos-session.log ~/.startx.log 2>&1 || true")
+            report["session_log"] = log_out
+            raise RuntimeError("satOS Taskbar window did not map on X11 in time")
+        time.sleep(3)
 
         # Capture desktop screenshot
         ppm1 = os.path.join(args.out, "01-desktop.ppm")
