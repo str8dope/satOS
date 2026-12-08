@@ -7,38 +7,34 @@ set -euo pipefail
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
 
-TEMPLATE="/opt/satos/prefix-template"
 SATOS_BIN_SRC="/opt/satos/win32"
 REACTOS_SRC="/opt/satos/reactos"
 ASSETS_SRC="/opt/satos/assets"
 
-# Copy pre-warmed template on first boot (fast path, <2s)
+# Fast path: /home/satos/.wine is pre-initialized in squashfs (overlayfs CoW uses ~0 RAM).
+# For newly created users (e.g. custom username via satos-install), initialize cleanly on disk.
 if [ ! -f "$WINEPREFIX/system.reg" ]; then
-    if [ -d "$TEMPLATE" ] && [ -f "$TEMPLATE/system.reg" ]; then
-        mkdir -p "$WINEPREFIX"
-        cp -a "$TEMPLATE/." "$WINEPREFIX/"
-        chmod -R u+rwX "$WINEPREFIX"
-    else
-        mkdir -p "$WINEPREFIX"
-        wineboot --init >/tmp/satos-wineboot.log 2>&1 || true
-        wineserver -w || true
-    fi
+    mkdir -p "$WINEPREFIX"
+    wineboot --init >/tmp/satos-wineboot.log 2>&1 || true
+    wineserver -w || true
 fi
 
-# Populate C:\satOS with satOS Win32 shell, apps, branding assets, and ReactOS userland
-mkdir -p "$WINEPREFIX/drive_c/satOS/assets" "$WINEPREFIX/drive_c/satOS/reactos"
-if [ -d "$SATOS_BIN_SRC" ]; then
-    cp -f "$SATOS_BIN_SRC"/*.exe "$WINEPREFIX/drive_c/satOS/" 2>/dev/null || true
-    if [ -f "$SATOS_BIN_SRC/linux.exe" ]; then
-        mkdir -p "$WINEPREFIX/drive_c/windows/system32"
-        cp -f "$SATOS_BIN_SRC/linux.exe" "$WINEPREFIX/drive_c/windows/system32/linux.exe"
+# Ensure C:\satOS has latest satOS Win32 shell, apps, branding assets, and ReactOS userland
+if [ ! -f "$WINEPREFIX/drive_c/satOS/satos-shell.exe" ]; then
+    mkdir -p "$WINEPREFIX/drive_c/satOS/assets" "$WINEPREFIX/drive_c/satOS/reactos"
+    if [ -d "$SATOS_BIN_SRC" ]; then
+        cp -f "$SATOS_BIN_SRC"/*.exe "$WINEPREFIX/drive_c/satOS/" 2>/dev/null || true
+        if [ -f "$SATOS_BIN_SRC/linux.exe" ]; then
+            mkdir -p "$WINEPREFIX/drive_c/windows/system32"
+            cp -f "$SATOS_BIN_SRC/linux.exe" "$WINEPREFIX/drive_c/windows/system32/linux.exe"
+        fi
     fi
-fi
-if [ -d "$ASSETS_SRC" ]; then
-    cp -f "$ASSETS_SRC"/* "$WINEPREFIX/drive_c/satOS/assets/" 2>/dev/null || true
-fi
-if [ -d "$REACTOS_SRC" ]; then
-    cp -f "$REACTOS_SRC"/* "$WINEPREFIX/drive_c/satOS/reactos/" 2>/dev/null || true
+    if [ -d "$ASSETS_SRC" ]; then
+        cp -f "$ASSETS_SRC"/* "$WINEPREFIX/drive_c/satOS/assets/" 2>/dev/null || true
+    fi
+    if [ -d "$REACTOS_SRC" ]; then
+        cp -f "$REACTOS_SRC"/* "$WINEPREFIX/drive_c/satOS/reactos/" 2>/dev/null || true
+    fi
 fi
 
 # Shared Linux <-> Win32 user directories

@@ -39,8 +39,8 @@ static const DesktopIcon g_icons[] = {
     { "My Computer",      0, 0, 0, 0, "explorer.exe /root,C:\\" },
     { "MSN Gaming Zone",  1, 1, 0, 0, "/usr/local/bin/satos-zone-launcher" },
     { "str8do.pe",        2, 0, 1, 0, "https://str8do.pe/" },
-    { "str8do.pe Radio",  2, 0, 1, 0, "https://str8do.pe/radio" },
-    { "str8do.pe TV",     2, 0, 1, 0, "https://str8do.pe/tv" },
+    { "str8do.pe Radio",  8, 0, 1, 0, "https://str8do.pe/radio" },
+    { "str8do.pe TV",     9, 0, 1, 0, "https://str8do.pe/tv" },
     { "sat.do",           3, 0, 1, 0, "https://sat.do/" },
     { "Paint",            4, 0, 0, 0, "C:\\satOS\\reactos\\mspaint.exe" },
     { "Linux Terminal",   5, 1, 0, 0, "xterm -title \"satOS Terminal\"" },
@@ -233,15 +233,15 @@ static void reload_theme_and_wallpaper(void) {
 }
 
 static void get_icon_rect(int visible_idx, RECT *rc) {
-    int cols_per_col = (g_screen_h - TASKBAR_HEIGHT - 24) / 78;
+    int cols_per_col = (g_screen_h - TASKBAR_HEIGHT - 44) / 80;
     int col, row;
     if (cols_per_col < 1) cols_per_col = 1;
     col = visible_idx / cols_per_col;
     row = visible_idx % cols_per_col;
-    rc->left = 14 + col * 88;
-    rc->top = 14 + row * 78;
-    rc->right = rc->left + 76;
-    rc->bottom = rc->top + 68;
+    rc->left = 14 + col * 92;
+    rc->top = 14 + row * 80;
+    rc->right = rc->left + 80;
+    rc->bottom = rc->top + 70;
 }
 
 static int hit_test_desktop_icon(int mx, int my) {

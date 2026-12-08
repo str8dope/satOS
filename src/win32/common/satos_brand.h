@@ -67,14 +67,44 @@ static inline void satos_draw_desktop_icon(HDC hdc, int x, int y, int kind) {
         SelectObject(hdc, oldp);
         DeleteObject(pen);
         break;
-    case 2: /* str8do.pe / Radio / TV */
+    case 2: /* str8do.pe Music */
         r.left = x + 2; r.top = y + 2; r.right = x + 30; r.bottom = y + 30;
         br = CreateSolidBrush(RGB(18, 18, 22)); FillRect(hdc, &r, br); DeleteObject(br);
         DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
-        r.left = x + 6; r.top = y + 6; r.right = x + 26; r.bottom = y + 26;
+        r.left = x + 5; r.top = y + 5; r.right = x + 27; r.bottom = y + 27;
         br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
-        r.left = x + 12; r.top = y + 10; r.right = x + 22; r.bottom = y + 22;
+        r.left = x + 12; r.top = y + 9; r.right = x + 15; r.bottom = y + 22;
         br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 12; r.top = y + 9; r.right = x + 22; r.bottom = y + 12;
+        br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 9; r.top = y + 19; r.right = x + 15; r.bottom = y + 24;
+        br = CreateSolidBrush(RGB(255, 255, 255)); FillRect(hdc, &r, br); DeleteObject(br);
+        break;
+    case 8: /* str8do.pe Radio */
+        r.left = x + 2; r.top = y + 4; r.right = x + 30; r.bottom = y + 29;
+        br = CreateSolidBrush(RGB(26, 28, 36)); FillRect(hdc, &r, br); DeleteObject(br);
+        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
+        r.left = x + 5; r.top = y + 8; r.right = x + 27; r.bottom = y + 14;
+        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 6; r.top = y + 17; r.right = x + 18; r.bottom = y + 25;
+        br = CreateSolidBrush(RGB(96, 104, 118)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 21; r.top = y + 18; r.right = x + 26; r.bottom = y + 23;
+        br = CreateSolidBrush(RGB(245, 196, 0)); FillRect(hdc, &r, br); DeleteObject(br);
+        break;
+    case 9: /* str8do.pe TV */
+        r.left = x + 2; r.top = y + 4; r.right = x + 30; r.bottom = y + 27;
+        br = CreateSolidBrush(RGB(44, 48, 56)); FillRect(hdc, &r, br); DeleteObject(br);
+        DrawEdge(hdc, &r, EDGE_RAISED, BF_RECT);
+        r.left = x + 5; r.top = y + 7; r.right = x + 23; r.bottom = y + 23;
+        br = CreateSolidBrush(RGB(14, 14, 20)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 7; r.top = y + 10; r.right = x + 21; r.bottom = y + 15;
+        br = CreateSolidBrush(RGB(231, 30, 37)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 7; r.top = y + 16; r.right = x + 21; r.bottom = y + 20;
+        br = CreateSolidBrush(RGB(0, 174, 239)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 25; r.top = y + 9; r.right = x + 28; r.bottom = y + 12;
+        br = CreateSolidBrush(RGB(220, 220, 220)); FillRect(hdc, &r, br); DeleteObject(br);
+        r.left = x + 25; r.top = y + 14; r.right = x + 28; r.bottom = y + 17;
+        br = CreateSolidBrush(RGB(220, 220, 220)); FillRect(hdc, &r, br); DeleteObject(br);
         break;
     case 3: /* sat.do */
         r.left = x + 2; r.top = y + 2; r.right = x + 30; r.bottom = y + 30;

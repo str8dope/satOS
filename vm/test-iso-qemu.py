@@ -84,72 +84,45 @@ def ssh_run(port, cmd, timeout=20):
         res = subprocess.run(ssh_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout, check=False)
         return res.returncode, res.stdout, res.stderr
 
-    # Pure-Python PTY fallback when sshpass is not installed
-    import pty
-    import select
+    # Pure OpenSSH SSH_ASKPASS fallback (requires no sshpass or PTY tricks)
+    askpass = "/tmp/satos-test-askpass.sh"
+    if not os.path.exists(askpass):
+        fd = os.open(askpass, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o700)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho satos\n")
+    env = os.environ.copy()
+    env["DISPLAY"] = env.get("DISPLAY") or ":0"
+    env["SSH_ASKPASS"] = askpass
+    env["SSH_ASKPASS_REQUIRE"] = "force"
     ssh_cmd = [
         "ssh",
         "-o", "StrictHostKeyChecking=no",
         "-o", "UserKnownHostsFile=/dev/null",
-        "-o", "PreferredAuthentications=password",
         "-o", "PubkeyAuthentication=no",
         "-o", "ConnectTimeout=5",
         "-p", str(port),
         "satos@127.0.0.1",
         cmd,
     ]
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execvp("ssh", ssh_cmd)
-    out = bytearray()
-    sent_pw = False
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        r, _, _ = select.select([fd], [], [], 0.25)
-        if r:
-            try:
-                chunk = os.read(fd, 4096)
-            except OSError:
-                break
-            if not chunk:
-                break
-            out.extend(chunk)
-            if not sent_pw and b"password:" in out.lower():
-                os.write(fd, b"satos\n")
-                sent_pw = True
-                out.clear()
-        wpid, status = os.waitpid(pid, os.WNOHANG)
-        if wpid == pid:
-            while True:
-                r2, _, _ = select.select([fd], [], [], 0.05)
-                if not r2:
-                    break
-                try:
-                    c2 = os.read(fd, 4096)
-                    if not c2:
-                        break
-                    out.extend(c2)
-                except OSError:
-                    break
-            os.close(fd)
-            rc = os.waitstatus_to_exitcode(status)
-            txt = out.decode("utf-8", errors="replace").replace("\r\n", "\n")
-            return rc, txt, ""
-    try:
-        os.kill(pid, signal.SIGKILL)
-        os.waitpid(pid, 0)
-    except Exception:
-        pass
-    try:
-        os.close(fd)
-    except OSError:
-        pass
-    return 124, out.decode("utf-8", errors="replace"), "timeout"
+    res = subprocess.run(
+        ssh_cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=timeout,
+        env=env,
+        check=False,
+    )
+    return res.returncode, res.stdout, res.stderr
 
 
-def wait_for_ssh(port, deadline_sec=180):
+def wait_for_ssh(port, proc, deadline_sec=180):
     t0 = time.time()
     while time.time() - t0 < deadline_sec:
+        if proc.poll() is not None:
+            err = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            raise RuntimeError(f"QEMU exited early rc={proc.returncode}: {err}")
         rc, out, _ = ssh_run(port, "echo READY", timeout=10)
         if rc == 0 and "READY" in out:
             return True
@@ -198,7 +171,7 @@ def main():
     report = {"arch": args.arch, "iso": args.iso, "checks": {}}
 
     try:
-        if not wait_for_ssh(args.ssh_port, deadline_sec=args.timeout):
+        if not wait_for_ssh(args.ssh_port, proc, deadline_sec=args.timeout):
             raise RuntimeError("Timed out waiting for SSH on booted satOS live ISO")
         report["checks"]["ssh_boot"] = True
 

@@ -172,13 +172,16 @@ apt-get install -y --install-recommends winehq-stable
 "
 
 echo "=== [6/7] Installing satOS userland, hybrid bridge, branding, and live config ==="
-# OS identity
+# OS identity (remove Debian's existing /etc/os-release symlink first to avoid a symlink loop)
+rm -f "$ROOTFS/etc/os-release" "$ROOTFS/usr/lib/os-release"
 sed -e "s|@SATOS_VERSION@|$VERSION|g" \
     -e "s|@SATOS_CODENAME@|$CODENAME|g" \
     -e "s|@SATOS_ARCH@|$ARCH|g" \
     -e "s|@DEBIAN_SUITE@|$DEBIAN_SUITE|g" \
-    "$SRC/src/branding/os-release.in" > "$ROOTFS/etc/os-release"
-ln -sf /etc/os-release "$ROOTFS/usr/lib/os-release"
+    "$SRC/src/branding/os-release.in" > "$ROOTFS/usr/lib/os-release"
+ln -sf ../usr/lib/os-release "$ROOTFS/etc/os-release"
+mkdir -p "$ROOTFS/etc/modules-load.d"
+echo "binfmt_misc" > "$ROOTFS/etc/modules-load.d/satos-binfmt.conf"
 echo "satos" > "$ROOTFS/etc/hostname"
 cat > "$ROOTFS/etc/hosts" <<'EOF'
 127.0.0.1 localhost
@@ -258,11 +261,10 @@ PasswordAuthentication yes
 SEOF
 systemctl enable ssh NetworkManager systemd-binfmt || true
 
-# Pre-warm Wine prefix template for fast <2s live desktop startup
-mkdir -p /opt/satos/prefix-template
-chown satos:satos /opt/satos/prefix-template
-su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/opt/satos/prefix-template wineboot --init && wineserver -w" || true
-chmod -R a+rX /opt/satos/prefix-template || true
+# Pre-initialize /home/satos/.wine directly in squashfs so live-boot uses
+# overlayfs copy-on-write (~0 MB RAM) instead of duplicating 1+ GB of DLLs into tmpfs.
+su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/home/satos/.wine /usr/local/bin/satos-wine-init" || true
+chown -R satos:satos /home/satos/.wine 2>/dev/null || true
 
 update-initramfs -u -k all
 apt-get clean
