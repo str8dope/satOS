@@ -373,7 +373,7 @@ print('ST_EMPTY:', call({'cmd': 'status'})['trash_count'])
         # Interactive UI check 3: Live Windows theme switching (XP Lunar, Mizu, Modern Dark) + screenshots!
         for t_id, s_name in [("xp-lunar", "05-theme-xp-lunar"), ("mizu", "06-theme-mizu"), ("modern-dark", "07-theme-modern-dark")]:
             sw_cmd = (
-                "pkill -f 'satos-control.exe|satos-store.exe|satos-setup.exe|satos-about.exe|mspaint.exe' 2>/dev/null || true; "
+                "for p in '[s]atos-control' '[s]atos-store' '[s]atos-setup' '[s]atos-about' '[m]spaint'; do pkill -f \"$p\" 2>/dev/null || true; done; "
                 f"DISPLAY=:0 WINEPREFIX=$HOME/.wine /usr/local/bin/satos-theme apply {t_id}; "
                 "for _ in $(seq 1 20); do DISPLAY=:0 xdotool search --name '^satOS Taskbar$' >/dev/null 2>&1 && break; sleep 0.5; done; "
                 "TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token); "
