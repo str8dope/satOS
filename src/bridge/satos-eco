@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""satos-eco: sat.do / str8do.pe / MSN Gaming Zone integration CLI."""
+
+import argparse
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+ENDPOINTS = {
+    "satdo": "https://sat.do/",
+    "status": "https://status.sat.do/",
+    "str8dope": "https://str8do.pe/",
+    "radio": "https://str8do.pe/radio",
+    "tv": "https://str8do.pe/tv",
+    "zone": "http://zone.com.do/",
+}
+
+
+def check_url(url, timeout=6):
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "satOS/0.1"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, "OK"
+    except Exception as exc:
+        return 0, str(exc)
+
+
+def open_browser(url):
+    browser = shutil.which("firefox-esr") or shutil.which("firefox") or shutil.which("xdg-open")
+    if not browser:
+        print(f"No browser found to open {url}", file=sys.stderr)
+        return 1
+    subprocess.Popen([browser, url], start_new_session=True)
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="satOS ecosystem helper (sat.do / str8do.pe / Zone)")
+    ap.add_argument("action", choices=["status", "satdo", "str8dope", "radio", "tv", "zone"])
+    args = ap.parse_args()
+
+    if args.action == "status":
+        for name, url in ENDPOINTS.items():
+            code, msg = check_url(url)
+            print(f"{name:10s} {code:3d} {msg} ({url})")
+        return 0
+
+    if args.action == "zone":
+        return subprocess.call(["/usr/local/bin/satos-zone-launcher"])
+
+    return open_browser(ENDPOINTS[args.action])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

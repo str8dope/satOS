@@ -1,0 +1,38 @@
+#!/bin/bash
+# satos-run: Execute Windows .exe / .msi / .bat / .lnk seamlessly from Linux
+# Used both interactively and as the kernel binfmt_misc handler for MZ PE files.
+set -euo pipefail
+
+if [ $# -lt 1 ]; then
+    echo "Usage: satos-run <file.exe|file.msi|file.bat|file.lnk> [args...]" >&2
+    exit 2
+fi
+
+TARGET="$1"
+shift
+
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+export DISPLAY="${DISPLAY:-:0}"
+
+# Guard against recursive binfmt invocation if wine itself launches a PE binary
+if [ "${SATOS_IN_WINE:-0}" = "1" ]; then
+    exec /usr/bin/wine "$TARGET" "$@"
+fi
+export SATOS_IN_WINE=1
+
+LOWER="$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')"
+case "$LOWER" in
+    *.msi)
+        exec wine msiexec /i "$TARGET" "$@"
+        ;;
+    *.bat|*.cmd)
+        exec wine cmd /c "$TARGET" "$@"
+        ;;
+    *.lnk)
+        exec wine start /unix "$TARGET" "$@"
+        ;;
+    *)
+        exec wine "$TARGET" "$@"
+        ;;
+esac

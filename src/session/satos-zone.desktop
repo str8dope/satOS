@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MSN Gaming Zone
+Comment=Launch MSN Gaming Zone or zone: room links in Wine
+Exec=/usr/local/bin/satos-zone-launcher %u
+Terminal=false
+Categories=Game;Network;
+MimeType=x-scheme-handler/zone;
+NoDisplay=false

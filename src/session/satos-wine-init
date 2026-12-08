@@ -1,0 +1,105 @@
+#!/bin/bash
+# satos-wine-init: Initialize or refresh the user's satOS Wine prefix.
+# Copies pre-warmed template if present, links Linux user dirs, installs
+# satOS Win32 shell/apps + ReactOS userland, and applies Classic theme registry.
+set -euo pipefail
+
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+
+TEMPLATE="/opt/satos/prefix-template"
+SATOS_BIN_SRC="/opt/satos/win32"
+REACTOS_SRC="/opt/satos/reactos"
+ASSETS_SRC="/opt/satos/assets"
+
+# Copy pre-warmed template on first boot (fast path, <2s)
+if [ ! -f "$WINEPREFIX/system.reg" ]; then
+    if [ -d "$TEMPLATE" ] && [ -f "$TEMPLATE/system.reg" ]; then
+        mkdir -p "$WINEPREFIX"
+        cp -a "$TEMPLATE/." "$WINEPREFIX/"
+        chmod -R u+rwX "$WINEPREFIX"
+    else
+        mkdir -p "$WINEPREFIX"
+        wineboot --init >/tmp/satos-wineboot.log 2>&1 || true
+        wineserver -w || true
+    fi
+fi
+
+# Populate C:\satOS with satOS Win32 shell, apps, branding assets, and ReactOS userland
+mkdir -p "$WINEPREFIX/drive_c/satOS/assets" "$WINEPREFIX/drive_c/satOS/reactos"
+if [ -d "$SATOS_BIN_SRC" ]; then
+    cp -f "$SATOS_BIN_SRC"/*.exe "$WINEPREFIX/drive_c/satOS/" 2>/dev/null || true
+    if [ -f "$SATOS_BIN_SRC/linux.exe" ]; then
+        mkdir -p "$WINEPREFIX/drive_c/windows/system32"
+        cp -f "$SATOS_BIN_SRC/linux.exe" "$WINEPREFIX/drive_c/windows/system32/linux.exe"
+    fi
+fi
+if [ -d "$ASSETS_SRC" ]; then
+    cp -f "$ASSETS_SRC"/* "$WINEPREFIX/drive_c/satOS/assets/" 2>/dev/null || true
+fi
+if [ -d "$REACTOS_SRC" ]; then
+    cp -f "$REACTOS_SRC"/* "$WINEPREFIX/drive_c/satOS/reactos/" 2>/dev/null || true
+fi
+
+# Shared Linux <-> Win32 user directories
+WIN_USER_DIR="$WINEPREFIX/drive_c/users/${USER:-satos}"
+mkdir -p "$WIN_USER_DIR"
+for sub in Desktop Documents Downloads Music Pictures Videos; do
+    mkdir -p "$HOME/$sub"
+    if [ ! -L "$WIN_USER_DIR/$sub" ]; then
+        rm -rf "$WIN_USER_DIR/$sub"
+        ln -s "$HOME/$sub" "$WIN_USER_DIR/$sub"
+    fi
+done
+
+# Apply satOS Wine registry configuration (Classic Win32 look, X11 driver, zone: handler)
+if [ ! -f "$WINEPREFIX/.satos-reg-applied" ]; then
+    REG_FILE="/tmp/satos-init-$$.reg"
+    cat > "$REG_FILE" <<'EOF'
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\Wine\X11 Driver]
+"Managed"="Y"
+"Decorated"="N"
+"GrabFullscreen"="N"
+
+[HKEY_CURRENT_USER\Software\satOS]
+"Version"="0.1.0"
+"Codename"="Genesis"
+"Theme"="classic"
+
+[HKEY_CURRENT_USER\Control Panel\Colors]
+"ActiveTitle"="10 36 106"
+"GradientActiveTitle"="166 202 240"
+"TitleText"="255 255 255"
+"InactiveTitle"="128 128 128"
+"GradientInactiveTitle"="192 192 192"
+"InactiveTitleText"="212 208 200"
+"ButtonFace"="212 208 200"
+"Background"="0 92 98"
+"Window"="255 255 255"
+"WindowText"="0 0 0"
+"Hilight"="10 36 106"
+"HilightText"="255 255 255"
+
+[HKEY_CURRENT_USER\Control Panel\Desktop]
+"FontSmoothing"="2"
+"FontSmoothingType"=dword:00000002
+
+[HKEY_CLASSES_ROOT\zone]
+@="URL:MSN Gaming Zone Protocol"
+"URL Protocol"=""
+
+[HKEY_CLASSES_ROOT\zone\shell\open\command]
+@="C:\\windows\\system32\\linux.exe /usr/local/bin/satos-zone-launcher \"%1\""
+EOF
+    wine regedit /S "$REG_FILE" >/dev/null 2>&1 || true
+    wineserver -w || true
+    rm -f "$REG_FILE"
+    touch "$WINEPREFIX/.satos-reg-applied"
+fi
+
+# Register XDG handler for zone: links
+if command -v xdg-mime >/dev/null 2>&1; then
+    xdg-mime default satos-zone.desktop x-scheme-handler/zone >/dev/null 2>&1 || true
+fi

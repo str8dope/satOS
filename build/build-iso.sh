@@ -1,0 +1,295 @@
+#!/bin/bash
+# build-iso.sh: Reproducible bootable ISO builder for satOS (amd64 and i386).
+# Run inside satos-builder Docker container with --privileged:
+#   /src/build/build-iso.sh --arch amd64 --work /work
+#   /src/build/build-iso.sh --arch i386  --work /work
+set -euo pipefail
+
+ARCH="amd64"
+WORK="/work"
+SRC="/src"
+VERSION="0.1.0"
+CODENAME="genesis"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --arch)    ARCH="$2"; shift 2 ;;
+        --work)    WORK="$2"; shift 2 ;;
+        --src)     SRC="$2"; shift 2 ;;
+        --version) VERSION="$2"; shift 2 ;;
+        *) echo "Unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+case "$ARCH" in
+    amd64)
+        DEBIAN_SUITE="trixie"
+        KERNEL_PKG="linux-image-amd64"
+        EXTRA_ARCH_PKGS="grub-efi-amd64-bin labwc"
+        ;;
+    i386)
+        DEBIAN_SUITE="bookworm"
+        KERNEL_PKG="linux-image-686-pae"
+        EXTRA_ARCH_PKGS=""
+        ;;
+    *)
+        echo "Unsupported --arch '$ARCH' (expected amd64 or i386)" >&2
+        exit 2
+        ;;
+esac
+
+STAGE="$WORK/stage-$ARCH"
+ROOTFS="$STAGE/rootfs"
+ISO_DIR="$STAGE/iso"
+CACHE="$WORK/cache"
+ISO_OUT="$WORK/satos-${VERSION}-${ARCH}.iso"
+
+mkdir -p "$STAGE" "$CACHE/apt-$ARCH" "$WORK"
+
+cleanup_mounts() {
+    set +e
+    for m in dev/pts dev proc sys; do
+        if mountpoint -q "$ROOTFS/$m" 2>/dev/null; then
+            umount -lf "$ROOTFS/$m" 2>/dev/null
+        fi
+    done
+}
+trap cleanup_mounts EXIT
+
+echo "=== [1/7] Building satOS Win32 native userland (i686 MinGW-w64) ==="
+WIN32_BUILD="$STAGE/win32-src"
+rm -rf "$WIN32_BUILD"
+cp -a "$SRC/src/win32" "$WIN32_BUILD"
+make -C "$WIN32_BUILD" clean all
+mkdir -p "$STAGE/win32"
+cp -f "$WIN32_BUILD/bin/"*.exe "$STAGE/win32/"
+ls -la "$STAGE/win32/"
+
+echo "=== [2/7] Generating satOS branding assets ==="
+python3 "$SRC/src/branding/generate_assets.py" --out "$STAGE/assets" --verify
+
+echo "=== [3/7] Fetching ReactOS 0.4.15 open-source Win32 userland ==="
+bash "$SRC/build/fetch-reactos.sh" --cache "$CACHE" --out "$STAGE/reactos"
+
+echo "=== [4/7] Bootstrapping Debian $DEBIAN_SUITE ($ARCH) rootfs ==="
+cleanup_mounts
+rm -rf "$ROOTFS" "$ISO_DIR"
+mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub"
+
+debootstrap \
+    --arch="$ARCH" \
+    --variant=minbase \
+    --include=ca-certificates,curl,gnupg,locales,systemd-sysv,sudo,dbus \
+    "$DEBIAN_SUITE" "$ROOTFS" http://deb.debian.org/debian
+
+mount --bind /dev "$ROOTFS/dev"
+mount --bind /dev/pts "$ROOTFS/dev/pts"
+mount -t proc proc "$ROOTFS/proc"
+mount -t sysfs sysfs "$ROOTFS/sys"
+
+cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+
+# Prevent daemons from starting inside chroot during package installation
+cat > "$ROOTFS/usr/sbin/policy-rc.d" <<'EOF'
+#!/bin/sh
+exit 101
+EOF
+chmod +x "$ROOTFS/usr/sbin/policy-rc.d"
+
+# Configure apt sources (Debian + WineHQ)
+cat > "$ROOTFS/etc/apt/sources.list" <<EOF
+deb http://deb.debian.org/debian $DEBIAN_SUITE main contrib non-free-firmware
+deb http://deb.debian.org/debian $DEBIAN_SUITE-updates main contrib non-free-firmware
+deb http://security.debian.org/debian-security $DEBIAN_SUITE-security main contrib non-free-firmware
+EOF
+
+echo "=== [5/7] Installing Linux kernel, Xorg/Openbox, WineHQ, audio, and apps ==="
+chroot "$ROOTFS" /bin/bash -euo pipefail -c "
+export DEBIAN_FRONTEND=noninteractive
+echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
+locale-gen
+
+mkdir -pm755 /etc/apt/keyrings
+curl -fsSL -o /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key
+cat > /etc/apt/sources.list.d/winehq.sources <<WEOF
+Types: deb
+URIs: https://dl.winehq.org/wine-builds/debian
+Suites: $DEBIAN_SUITE
+Components: main
+Signed-By: /etc/apt/keyrings/winehq-archive.key
+WEOF
+
+if [ '$ARCH' = 'amd64' ]; then
+    dpkg --add-architecture i386
+fi
+
+apt-get update
+apt-get install -y --no-install-recommends \
+    $KERNEL_PKG \
+    live-boot \
+    initramfs-tools \
+    udev \
+    kmod \
+    systemd-timesyncd \
+    iproute2 \
+    iputils-ping \
+    network-manager \
+    openssh-server \
+    parted \
+    dosfstools \
+    e2fsprogs \
+    rsync \
+    squashfs-tools \
+    grub-pc-bin \
+    $EXTRA_ARCH_PKGS \
+    xorg \
+    xserver-xorg-video-fbdev \
+    xserver-xorg-video-vesa \
+    xserver-xorg-input-all \
+    xinit \
+    openbox \
+    x11-utils \
+    x11-xserver-utils \
+    wmctrl \
+    xdotool \
+    xterm \
+    fonts-dejavu-core \
+    fonts-liberation \
+    pulseaudio \
+    pulseaudio-utils \
+    alsa-utils \
+    firefox-esr \
+    pcmanfm \
+    xdg-utils \
+    python3 \
+    wget \
+    file \
+    nano \
+    less \
+    procps
+
+apt-get install -y --install-recommends winehq-stable
+"
+
+echo "=== [6/7] Installing satOS userland, hybrid bridge, branding, and live config ==="
+# OS identity
+sed -e "s|@SATOS_VERSION@|$VERSION|g" \
+    -e "s|@SATOS_CODENAME@|$CODENAME|g" \
+    -e "s|@SATOS_ARCH@|$ARCH|g" \
+    -e "s|@DEBIAN_SUITE@|$DEBIAN_SUITE|g" \
+    "$SRC/src/branding/os-release.in" > "$ROOTFS/etc/os-release"
+ln -sf /etc/os-release "$ROOTFS/usr/lib/os-release"
+echo "satos" > "$ROOTFS/etc/hostname"
+cat > "$ROOTFS/etc/hosts" <<'EOF'
+127.0.0.1 localhost
+127.0.1.1 satos
+::1 localhost ip6-localhost ip6-loopback
+EOF
+cat > "$ROOTFS/etc/issue" <<EOF
+satOS $VERSION ($CODENAME / $ARCH) - Win32/Linux Operating System (\n \l)
+
+EOF
+cat > "$ROOTFS/etc/motd" <<EOF
+Welcome to satOS $VERSION ($CODENAME / $ARCH)
+Win32/Linux Operating System - https://sat.do | https://str8do.pe | http://zone.com.do
+Run Windows apps natively: satos-run <app.exe> (or ./app.exe via binfmt_misc)
+EOF
+
+# Payloads in /opt/satos
+mkdir -p "$ROOTFS/opt/satos/win32" "$ROOTFS/opt/satos/reactos" "$ROOTFS/opt/satos/assets"
+cp -f "$STAGE/win32/"*.exe "$ROOTFS/opt/satos/win32/"
+cp -f "$STAGE/reactos/"* "$ROOTFS/opt/satos/reactos/"
+cp -f "$STAGE/assets/"* "$ROOTFS/opt/satos/assets/"
+
+# Bridge, launchers, session scripts, installer
+mkdir -p "$ROOTFS/usr/local/lib/satos" "$ROOTFS/usr/local/bin" "$ROOTFS/usr/local/sbin"
+install -m 0755 "$SRC/src/bridge/satos-bridge.py"        "$ROOTFS/usr/local/lib/satos/satos-bridge.py"
+install -m 0755 "$SRC/src/bridge/satos-run"              "$ROOTFS/usr/local/bin/satos-run"
+install -m 0755 "$SRC/src/bridge/satos-eco"              "$ROOTFS/usr/local/bin/satos-eco"
+install -m 0755 "$SRC/src/bridge/satos-zone-launcher"    "$ROOTFS/usr/local/bin/satos-zone-launcher"
+install -m 0755 "$SRC/src/session/satos-wine-init"       "$ROOTFS/usr/local/bin/satos-wine-init"
+install -m 0755 "$SRC/src/session/satos-session"         "$ROOTFS/usr/local/bin/satos-session"
+install -m 0755 "$SRC/src/session/satos-wayland-session" "$ROOTFS/usr/local/bin/satos-wayland-session"
+install -m 0755 "$SRC/src/installer/satos-install"       "$ROOTFS/usr/local/sbin/satos-install"
+ln -sf /usr/local/bin/satos-run "$ROOTFS/usr/local/bin/winexec"
+
+# Openbox + Labwc + XDG + binfmt_misc configs
+mkdir -p "$ROOTFS/etc/satos/labwc" "$ROOTFS/usr/share/themes/satOS-Classic/openbox-3" \
+         "$ROOTFS/usr/share/applications" "$ROOTFS/usr/lib/binfmt.d"
+install -m 0644 "$SRC/src/session/openbox-rc.xml"        "$ROOTFS/etc/satos/openbox-rc.xml"
+install -m 0644 "$SRC/src/session/satos-openbox-themerc" "$ROOTFS/usr/share/themes/satOS-Classic/openbox-3/themerc"
+install -m 0644 "$SRC/src/session/labwc-rc.xml"          "$ROOTFS/etc/satos/labwc/rc.xml"
+install -m 0644 "$SRC/src/session/satos-zone.desktop"    "$ROOTFS/usr/share/applications/satos-zone.desktop"
+install -m 0644 "$SRC/src/session/satos-win32.conf"      "$ROOTFS/usr/lib/binfmt.d/satos-win32.conf"
+
+# Create live user, autologin on tty1, SSH access, and pre-warm Wine prefix
+chroot "$ROOTFS" /bin/bash -euo pipefail -c '
+if ! id -u satos >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,audio,video,netdev,plugdev satos
+fi
+echo "satos:satos" | chpasswd
+echo "root:satos" | chpasswd
+echo "satos ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-satos-live
+chmod 0440 /etc/sudoers.d/90-satos-live
+
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf <<GEOF
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin satos --noclear %I \$TERM
+GEOF
+
+cat > /home/satos/.bash_profile <<PEOF
+if [ -z "\${DISPLAY:-}" ] && [ "\$(tty 2>/dev/null)" = "/dev/tty1" ]; then
+    exec startx /usr/local/bin/satos-session -- -keeptty > "\$HOME/.startx.log" 2>&1
+fi
+PEOF
+chown satos:satos /home/satos/.bash_profile
+
+cat > /etc/X11/Xwrapper.config <<XEOF
+allowed_users=anybody
+needs_root_rights=yes
+XEOF
+
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/90-satos-live.conf <<SEOF
+PermitRootLogin yes
+PasswordAuthentication yes
+SEOF
+systemctl enable ssh NetworkManager systemd-binfmt || true
+
+# Pre-warm Wine prefix template for fast <2s live desktop startup
+mkdir -p /opt/satos/prefix-template
+chown satos:satos /opt/satos/prefix-template
+su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/opt/satos/prefix-template wineboot --init && wineserver -w" || true
+chmod -R a+rX /opt/satos/prefix-template || true
+
+update-initramfs -u -k all
+apt-get clean
+rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+'
+
+rm -f "$ROOTFS/usr/sbin/policy-rc.d"
+cleanup_mounts
+
+echo "=== [7/7] Packing squashfs and building hybrid BIOS+UEFI ISO ($ISO_OUT) ==="
+VMLINUZ="$(ls "$ROOTFS"/boot/vmlinuz-* | sort | tail -n 1)"
+INITRD="$(ls "$ROOTFS"/boot/initrd.img-* | sort | tail -n 1)"
+cp "$VMLINUZ" "$ISO_DIR/live/vmlinuz"
+cp "$INITRD"  "$ISO_DIR/live/initrd.img"
+
+mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" \
+    -comp gzip -b 1M -noappend
+
+sed -e "s|@SATOS_VERSION@|$VERSION|g" \
+    -e "s|@SATOS_ARCH@|$ARCH|g" \
+    "$SRC/src/branding/grub.cfg.in" > "$ISO_DIR/boot/grub/grub.cfg"
+cp "$STAGE/assets/satos-grub-bg.png" "$ISO_DIR/boot/grub/satos-grub-bg.png"
+
+rm -f "$ISO_OUT" "$ISO_OUT.sha256"
+grub-mkrescue -o "$ISO_OUT" "$ISO_DIR" -- -volid "SATOS_${ARCH^^}"
+( cd "$WORK" && sha256sum "$(basename "$ISO_OUT")" > "$(basename "$ISO_OUT").sha256" )
+
+echo "=== BUILD COMPLETE ==="
+ls -lh "$ISO_OUT" "$ISO_OUT.sha256"
+cat "$ISO_OUT.sha256"

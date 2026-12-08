@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <cornerRadius>0</cornerRadius>
+  </theme>
+  <keyboard>
+    <default/>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="xterm -title 'satOS Terminal'"/></keybind>
+  </keyboard>
+  <windowRules>
+    <windowRule title="satOS Desktop" serverDecoration="no" skipTaskbar="yes"/>
+    <windowRule title="satOS Taskbar" serverDecoration="no" skipTaskbar="yes"/>
+    <windowRule title="satOS StartMenu" serverDecoration="no" skipTaskbar="yes"/>
+  </windowRules>
+</labwc_config>

@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Unit and loopback protocol tests for satos-bridge.py."""
+
+import importlib.util
+import json
+import os
+import socket
+import tempfile
+import threading
+import unittest
+
+
+def load_bridge_module():
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "satos-bridge.py")
+    spec = importlib.util.spec_from_file_location("satos_bridge", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SatosBridgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = load_bridge_module()
+
+    def test_desktop_file_parsing(self):
+        with tempfile.TemporaryDirectory() as td:
+            good = os.path.join(td, "firefox.desktop")
+            with open(good, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Firefox ESR\nExec=firefox-esr %u\n")
+            hidden = os.path.join(td, "hidden.desktop")
+            with open(hidden, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Hidden\nExec=true\nNoDisplay=true\n")
+            wine_dup = os.path.join(td, "wine.desktop")
+            with open(wine_dup, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Wine Browser\nExec=wine iexplore\n")
+
+            apps = self.mod.list_desktop_apps(search_dirs=[td])
+            self.assertEqual(len(apps), 1)
+            self.assertEqual(apps[0]["name"], "Firefox ESR")
+            self.assertEqual(apps[0]["exec"], "firefox-esr")
+
+    def test_auth_and_ping_over_loopback(self):
+        token = "testtoken12345678"
+        srv = self.mod.BridgeServer(("127.0.0.1", 0), token)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            # Unauthorized request must be rejected
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
+                s.sendall(b'{"token":"wrong","cmd":"ping"}\n')
+                resp = json.loads(s.recv(4096).decode("utf-8"))
+                self.assertFalse(resp["ok"])
+                self.assertEqual(resp["error"], "unauthorized")
+
+            # Authorized ping must succeed
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
+                s.sendall(json.dumps({"token": token, "cmd": "ping"}).encode("utf-8") + b"\n")
+                resp = json.loads(s.recv(4096).decode("utf-8"))
+                self.assertTrue(resp["ok"])
+                self.assertTrue(resp["pong"])
+
+            # Authorized status returns structured system info
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
+                s.sendall(json.dumps({"token": token, "cmd": "status"}).encode("utf-8") + b"\n")
+                resp = json.loads(s.recv(4096).decode("utf-8"))
+                self.assertTrue(resp["ok"])
+                self.assertIn("kernel", resp)
+                self.assertIn("arch", resp)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_invalid_power_and_resolution_rejected(self):
+        self.assertFalse(self.mod.handle_request({"token": "t", "cmd": "power", "action": "rm -rf"}, "t")["ok"])
+        self.assertFalse(self.mod.handle_request({"token": "t", "cmd": "resolution", "mode": "bad;cmd"}, "t")["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

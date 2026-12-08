@@ -1,0 +1,73 @@
+#!/bin/bash
+# satos-session: Main X11 session for satOS (Openbox + Bridge + Wine Win32 Shell)
+set -u
+
+export DISPLAY="${DISPLAY:-:0}"
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+export SATOS_BRIDGE_PORT="${SATOS_BRIDGE_PORT:-47320}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+LOG="$HOME/.satos-session.log"
+exec >>"$LOG" 2>&1
+echo "=== satOS session starting $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+
+# Ensure a usable default resolution in virtual displays
+if command -v xrandr >/dev/null 2>&1; then
+    OUT="$(xrandr --current 2>/dev/null | awk '/ connected/{print $1; exit}')"
+    if [ -n "$OUT" ]; then
+        xrandr --output "$OUT" --mode 1024x768 2>/dev/null || true
+    fi
+fi
+
+xsetroot -solid "#005C62" 2>/dev/null || true
+
+# Start PulseAudio/PipeWire user audio if not already running
+if command -v pipewire >/dev/null 2>&1 && ! pgrep -u "$USER" pipewire >/dev/null 2>&1; then
+    pipewire >/dev/null 2>&1 &
+    pipewire-pulse >/dev/null 2>&1 &
+    wireplumber >/dev/null 2>&1 &
+elif command -v pulseaudio >/dev/null 2>&1 && ! pulseaudio --check 2>/dev/null; then
+    pulseaudio --start --exit-idle-time=-1 >/dev/null 2>&1 || true
+fi
+
+# Generate per-session bridge token
+TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+export SATOS_BRIDGE_TOKEN="$TOKEN"
+
+# Start minimal Openbox stacking window manager
+openbox --config-file /etc/satos/openbox-rc.xml &
+OB_PID=$!
+
+# Start Linux <-> Win32 hybrid bridge daemon
+python3 /usr/local/lib/satos/satos-bridge.py \
+    --port "$SATOS_BRIDGE_PORT" \
+    --token-file "$XDG_RUNTIME_DIR/satos-bridge.token" &
+BRIDGE_PID=$!
+
+# Wait briefly for bridge TCP readiness
+for _ in $(seq 1 30); do
+    if python3 -c "import socket; s=socket.create_connection(('127.0.0.1', ${SATOS_BRIDGE_PORT}), 0.2); s.close()" 2>/dev/null; then
+        break
+    fi
+    sleep 0.2
+done
+
+# Initialize / refresh Wine prefix (fast when template is pre-warmed)
+/usr/local/bin/satos-wine-init
+
+echo "Launching Win32 satos-shell.exe ..."
+# Supervise Win32 shell; restart automatically if it exits unexpectedly while Openbox lives
+while kill -0 "$OB_PID" 2>/dev/null; do
+    wine "C:\\satOS\\satos-shell.exe"
+    RC=$?
+    echo "satos-shell.exe exited rc=$RC at $(date -u +%H:%M:%S)"
+    if ! kill -0 "$OB_PID" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+done
+
+kill "$BRIDGE_PID" 2>/dev/null || true
+wait "$OB_PID" 2>/dev/null || true

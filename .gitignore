@@ -1,0 +1,32 @@
+# Build outputs and artifacts
+out/
+dist/
+work/
+cache/
+*.iso
+*.qcow2
+*.img
+*.vdi
+*.ppm
+*.log
+
+# Compiled binaries
+*.o
+*.obj
+*.exe
+*.dll
+*.res
+src/win32/bin/
+
+# Generated branding assets (rebuilt deterministically)
+src/branding/generated/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+*.swp

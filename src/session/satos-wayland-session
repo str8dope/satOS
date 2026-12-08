@@ -1,0 +1,10 @@
+#!/bin/bash
+# satos-wayland-session: Optional Wayland session (labwc + XWayland) for modern GPUs.
+set -euo pipefail
+
+if ! command -v labwc >/dev/null 2>&1; then
+    echo "labwc is not installed on this image; falling back to X11 satos-session." >&2
+    exec startx /usr/local/bin/satos-session
+fi
+
+exec labwc -C /etc/satos/labwc -s "/usr/local/bin/satos-session"

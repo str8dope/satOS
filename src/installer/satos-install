@@ -1,0 +1,173 @@
+#!/bin/bash
+# satos-install: Install satOS from Live ISO onto a target block device.
+# Supports interactive mode or unattended mode:
+#   sudo satos-install --target /dev/vda --yes [--hostname satos] [--user satos] [--password satos]
+set -euo pipefail
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "satos-install must be run as root (use sudo satos-install)." >&2
+    exit 1
+fi
+
+TARGET=""
+AUTO_YES=0
+NEW_HOST="satos"
+NEW_USER="satos"
+NEW_PASS="satos"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --target)   TARGET="$2"; shift 2 ;;
+        --yes)      AUTO_YES=1; shift ;;
+        --hostname) NEW_HOST="$2"; shift 2 ;;
+        --user)     NEW_USER="$2"; shift 2 ;;
+        --password) NEW_PASS="$2"; shift 2 ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+
+SQUASH="/run/live/medium/live/filesystem.squashfs"
+if [ ! -f "$SQUASH" ]; then
+    echo "ERROR: Live squashfs image not found at $SQUASH" >&2
+    echo "Run satos-install from a booted satOS Live ISO." >&2
+    exit 1
+fi
+
+echo "=========================================="
+echo "  satOS 0.1 (Genesis) Disk Installer"
+echo "=========================================="
+lsblk -d -o NAME,SIZE,MODEL,TYPE | grep -E "NAME|disk" || true
+echo ""
+
+if [ -z "$TARGET" ]; then
+    read -r -p "Enter target disk device (e.g. /dev/sda or /dev/vda): " TARGET
+fi
+
+if [ ! -b "$TARGET" ]; then
+    echo "ERROR: '$TARGET' is not a valid block device." >&2
+    exit 1
+fi
+
+if findmnt -rn -S "${TARGET}"* >/dev/null 2>&1; then
+    echo "ERROR: Partitions on $TARGET appear to be mounted. Unmount them first." >&2
+    exit 1
+fi
+
+if [ "$AUTO_YES" -ne 1 ]; then
+    echo "WARNING: ALL DATA ON $TARGET WILL BE ERASED."
+    read -r -p "Type YES to install satOS onto $TARGET: " CONFIRM
+    if [ "$CONFIRM" != "YES" ]; then
+        echo "Aborted."
+        exit 1
+    fi
+fi
+
+ARCH="$(dpkg --print-architecture)"
+MNT="/mnt/satos-install"
+mkdir -p "$MNT"
+
+cleanup() {
+    set +e
+    for m in dev/pts dev proc sys boot/efi; do
+        mountpoint -q "$MNT/$m" && umount -lf "$MNT/$m"
+    done
+    mountpoint -q "$MNT" && umount -lf "$MNT"
+}
+trap cleanup EXIT
+
+part_dev() {
+    local dev="$1" num="$2"
+    if [[ "$dev" =~ [0-9]$ ]]; then
+        echo "${dev}p${num}"
+    else
+        echo "${dev}${num}"
+    fi
+}
+
+echo "[1/5] Partitioning $TARGET ($ARCH)..."
+wipefs -a "$TARGET" >/dev/null 2>&1 || true
+
+EFI_PART=""
+if [ "$ARCH" = "amd64" ]; then
+    parted -s "$TARGET" mklabel gpt
+    parted -s "$TARGET" mkpart biosgrub 1MiB 3MiB
+    parted -s "$TARGET" set 1 bios_grub on
+    parted -s "$TARGET" mkpart ESP fat32 3MiB 259MiB
+    parted -s "$TARGET" set 2 esp on
+    parted -s "$TARGET" mkpart satos-root ext4 259MiB 100%
+    partprobe "$TARGET" || true
+    sleep 1
+    EFI_PART="$(part_dev "$TARGET" 2)"
+    ROOT_PART="$(part_dev "$TARGET" 3)"
+    mkfs.vfat -F 32 -n SATOS_EFI "$EFI_PART" >/dev/null
+    mkfs.ext4 -F -L SATOS_ROOT "$ROOT_PART" >/dev/null
+else
+    parted -s "$TARGET" mklabel msdos
+    parted -s "$TARGET" mkpart primary ext4 1MiB 100%
+    parted -s "$TARGET" set 1 boot on
+    partprobe "$TARGET" || true
+    sleep 1
+    ROOT_PART="$(part_dev "$TARGET" 1)"
+    mkfs.ext4 -F -L SATOS_ROOT "$ROOT_PART" >/dev/null
+fi
+
+echo "[2/5] Extracting satOS filesystem onto $ROOT_PART..."
+mount "$ROOT_PART" "$MNT"
+unsquashfs -f -d "$MNT" "$SQUASH" >/dev/null
+cp -a /run/live/medium/live/vmlinuz "$MNT/boot/vmlinuz-satos" 2>/dev/null || true
+
+if [ -n "$EFI_PART" ]; then
+    mkdir -p "$MNT/boot/efi"
+    mount "$EFI_PART" "$MNT/boot/efi"
+fi
+
+echo "[3/5] Writing /etc/fstab, hostname, and user settings..."
+ROOT_UUID="$(blkid -s UUID -o value "$ROOT_PART")"
+cat > "$MNT/etc/fstab" <<EOF
+UUID=$ROOT_UUID  /  ext4  errors=remount-ro  0  1
+EOF
+if [ -n "$EFI_PART" ]; then
+    EFI_UUID="$(blkid -s UUID -o value "$EFI_PART")"
+    echo "UUID=$EFI_UUID  /boot/efi  vfat  umask=0077  0  1" >> "$MNT/etc/fstab"
+fi
+
+echo "$NEW_HOST" > "$MNT/etc/hostname"
+sed -i "s/127.0.1.1.*/127.0.1.1 $NEW_HOST/" "$MNT/etc/hosts"
+
+# Harden SSH root login on installed disk (keep user login)
+rm -f "$MNT/etc/ssh/sshd_config.d/90-satos-live.conf"
+
+echo "[4/5] Configuring installed system and bootloader (GRUB)..."
+mount --bind /dev "$MNT/dev"
+mount --bind /dev/pts "$MNT/dev/pts"
+mount -t proc proc "$MNT/proc"
+mount -t sysfs sysfs "$MNT/sys"
+
+chroot "$MNT" /bin/bash -euo pipefail -c "
+if ! id -u '$NEW_USER' >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,audio,video,netdev,plugdev '$NEW_USER'
+    cp -a /home/satos/.bash_profile '/home/$NEW_USER/.bash_profile'
+    chown '$NEW_USER:$NEW_USER' '/home/$NEW_USER/.bash_profile'
+fi
+echo '$NEW_USER:$NEW_PASS' | chpasswd
+sed -i 's/--autologin satos/--autologin $NEW_USER/' /etc/systemd/system/getty@tty1.service.d/autologin.conf
+
+# Install kernel/initramfs links cleanly
+update-initramfs -u -k all || true
+
+# Install BIOS GRUB
+grub-install --target=i386-pc --recheck '$TARGET'
+# Install removable UEFI GRUB if amd64 + ESP mounted
+if [ '$ARCH' = 'amd64' ] && [ -d /boot/efi ] && [ -d /usr/lib/grub/x86_64-efi ]; then
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=satOS --removable --no-nvram || true
+fi
+update-grub
+"
+
+echo "[5/5] Finalizing..."
+sync
+cleanup
+trap - EXIT
+
+echo ""
+echo "satOS installation complete on $TARGET! Remove installation media and reboot."

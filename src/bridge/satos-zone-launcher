@@ -1,0 +1,53 @@
+#!/bin/bash
+# satos-zone-launcher: MSN Gaming Zone launcher & zone: URL protocol handler for satOS.
+# Downloads the official signed zonesetup.exe from zone.com.do on first use.
+set -euo pipefail
+
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+export DISPLAY="${DISPLAY:-:0}"
+
+ZONE_DIR="$WINEPREFIX/drive_c/Program Files/Internet Gaming Zone"
+ZONE_DIR_X86="$WINEPREFIX/drive_c/Program Files (x86)/Internet Gaming Zone"
+if [ -d "$ZONE_DIR_X86" ] && [ ! -d "$ZONE_DIR" ]; then
+    ZONE_DIR="$ZONE_DIR_X86"
+fi
+
+URL="${1:-}"
+ZONE_SETUP_URL="http://zone.com.do/zone/datafiles/client/zonesetup.exe"
+
+# If invoked with a zone: launch URL and hrtbeat.exe is installed, dispatch directly
+if [ -n "$URL" ] && [ -f "$ZONE_DIR/hrtbeat.exe" ]; then
+    exec wine "$ZONE_DIR/hrtbeat.exe" "$URL"
+fi
+
+# If ZoneFriends is already installed, launch it directly
+if [ -f "$ZONE_DIR/zone.exe" ]; then
+    exec wine "$ZONE_DIR/zone.exe"
+fi
+
+# First-run bootstrap: download the official signed Zone Setup installer
+DL_DIR="$HOME/Downloads"
+mkdir -p "$DL_DIR"
+SETUP_EXE="$DL_DIR/zonesetup.exe"
+
+run_download_and_install() {
+    echo "satOS - MSN Gaming Zone Setup"
+    echo "Downloading official signed installer from $ZONE_SETUP_URL ..."
+    if curl -fsSL --retry 2 --connect-timeout 15 -o "$SETUP_EXE.part" "$ZONE_SETUP_URL"; then
+        mv -f "$SETUP_EXE.part" "$SETUP_EXE"
+        echo "Launching zonesetup.exe in Wine..."
+        exec wine "$SETUP_EXE"
+    else
+        rm -f "$SETUP_EXE.part"
+        echo "Download failed. Opening http://zone.com.do/ in browser..."
+        /usr/local/bin/satos-eco satdo >/dev/null 2>&1 || true
+        exit 1
+    fi
+}
+
+if [ -t 1 ]; then
+    run_download_and_install
+else
+    exec xterm -title "MSN Gaming Zone Setup" -e bash -lc \
+        "curl -fsSL --retry 2 --connect-timeout 15 -o '$SETUP_EXE.part' '$ZONE_SETUP_URL' && mv -f '$SETUP_EXE.part' '$SETUP_EXE' && wine '$SETUP_EXE'; echo 'Press Enter to close'; read -r _"
+fi

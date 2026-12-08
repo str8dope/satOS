@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Automated QEMU/KVM E2E boot, Win32 desktop, hybrid bridge, and screenshot verifier for satOS."""
+
+import argparse
+import json
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+import zlib
+
+
+def ppm_to_png(ppm_path, png_path):
+    """Convert binary P6 PPM screendump to PNG using stdlib only."""
+    with open(ppm_path, "rb") as f:
+        magic = f.readline().strip()
+        if magic != b"P6":
+            raise ValueError(f"Unsupported PPM format: {magic}")
+        tokens = []
+        while len(tokens) < 3:
+            line = f.readline()
+            if not line:
+                break
+            line = line.split(b"#", 1)[0].strip()
+            if line:
+                tokens.extend(line.split())
+        w, h, maxv = int(tokens[0]), int(tokens[1]), int(tokens[2])
+        if maxv != 255:
+            raise ValueError(f"Unexpected maxval: {maxv}")
+        rgb = f.read(w * h * 3)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    rows = bytearray()
+    stride = w * 3
+    unique_samples = set()
+    for y in range(h):
+        rows.append(0)
+        row = rgb[y * stride : (y + 1) * stride]
+        rows.extend(row)
+        if y % 16 == 0:
+            for x in range(0, stride, 48):
+                unique_samples.add(row[x : x + 3])
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(rows), level=6)
+    with open(png_path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+    return w, h, len(unique_samples)
+
+
+def qmp_cmd(sock_path, execute, arguments=None):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(10)
+        s.connect(sock_path)
+        s.recv(4096)  # greeting
+        s.sendall(b'{"execute":"qmp_capabilities"}\n')
+        s.recv(4096)
+        payload = {"execute": execute}
+        if arguments:
+            payload["arguments"] = arguments
+        s.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+        data = s.recv(8192).decode("utf-8", errors="replace")
+        return data
+
+
+def ssh_run(port, cmd, timeout=20):
+    import shutil
+    if shutil.which("sshpass"):
+        ssh_cmd = [
+            "sshpass", "-p", "satos",
+            "ssh",
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "ConnectTimeout=5",
+            "-p", str(port),
+            "satos@127.0.0.1",
+            cmd,
+        ]
+        res = subprocess.run(ssh_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout, check=False)
+        return res.returncode, res.stdout, res.stderr
+
+    # Pure-Python PTY fallback when sshpass is not installed
+    import pty
+    import select
+    ssh_cmd = [
+        "ssh",
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "UserKnownHostsFile=/dev/null",
+        "-o", "PreferredAuthentications=password",
+        "-o", "PubkeyAuthentication=no",
+        "-o", "ConnectTimeout=5",
+        "-p", str(port),
+        "satos@127.0.0.1",
+        cmd,
+    ]
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("ssh", ssh_cmd)
+    out = bytearray()
+    sent_pw = False
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        r, _, _ = select.select([fd], [], [], 0.25)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out.extend(chunk)
+            if not sent_pw and b"password:" in out.lower():
+                os.write(fd, b"satos\n")
+                sent_pw = True
+                out.clear()
+        wpid, status = os.waitpid(pid, os.WNOHANG)
+        if wpid == pid:
+            while True:
+                r2, _, _ = select.select([fd], [], [], 0.05)
+                if not r2:
+                    break
+                try:
+                    c2 = os.read(fd, 4096)
+                    if not c2:
+                        break
+                    out.extend(c2)
+                except OSError:
+                    break
+            os.close(fd)
+            rc = os.waitstatus_to_exitcode(status)
+            txt = out.decode("utf-8", errors="replace").replace("\r\n", "\n")
+            return rc, txt, ""
+    try:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    except Exception:
+        pass
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    return 124, out.decode("utf-8", errors="replace"), "timeout"
+
+
+def wait_for_ssh(port, deadline_sec=180):
+    t0 = time.time()
+    while time.time() - t0 < deadline_sec:
+        rc, out, _ = ssh_run(port, "echo READY", timeout=10)
+        if rc == 0 and "READY" in out:
+            return True
+        time.sleep(3)
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Automated QEMU/KVM boot test for satOS ISO")
+    ap.add_argument("--iso", required=True)
+    ap.add_argument("--arch", choices=["amd64", "i386"], required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--ssh-port", type=int, default=22231)
+    ap.add_argument("--vnc", default=":31")
+    ap.add_argument("--timeout", type=int, default=240)
+    args = ap.parse_args()
+
+    os.makedirs(args.out, exist_ok=True)
+    qmp_sock = os.path.join(args.out, "qmp.sock")
+    serial_log = os.path.join(args.out, "serial.log")
+    if os.path.exists(qmp_sock):
+        os.unlink(qmp_sock)
+
+    qemu_bin = "qemu-system-x86_64" if args.arch == "amd64" else "qemu-system-i386"
+    cmd = [
+        qemu_bin,
+        "-name", f"satos-test-{args.arch}",
+        "-machine", "pc",
+        "-m", "2048",
+        "-smp", "2",
+        "-vga", "std",
+        "-cdrom", args.iso,
+        "-boot", "order=d",
+        "-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{args.ssh_port}-:22",
+        "-device", "e1000,netdev=net0",
+        "-vnc", f"127.0.0.1{args.vnc}",
+        "-qmp", f"unix:{qmp_sock},server=on,wait=off",
+        "-serial", f"file:{serial_log}",
+        "-display", "none",
+    ]
+    if os.path.exists("/dev/kvm"):
+        cmd.extend(["-enable-kvm", "-cpu", "host"])
+
+    print(f"[satos-test] Booting {args.iso} ({args.arch}) on SSH :{args.ssh_port} ...", flush=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    report = {"arch": args.arch, "iso": args.iso, "checks": {}}
+
+    try:
+        if not wait_for_ssh(args.ssh_port, deadline_sec=args.timeout):
+            raise RuntimeError("Timed out waiting for SSH on booted satOS live ISO")
+        report["checks"]["ssh_boot"] = True
+
+        # Wait for Xorg + satos-bridge + satos-shell.exe to come up
+        shell_up = False
+        t0 = time.time()
+        while time.time() - t0 < 120:
+            rc, out, _ = ssh_run(
+                args.ssh_port,
+                "ps aux | grep -E 'Xorg|openbox|satos-bridge|satos-shell' | grep -v grep",
+            )
+            if "satos-bridge" in out and "satos-shell" in out and "openbox" in out:
+                shell_up = True
+                report["checks"]["processes"] = out.strip()
+                break
+            time.sleep(3)
+        if not shell_up:
+            _, log_out, _ = ssh_run(args.ssh_port, "tail -n 60 ~/.satos-session.log ~/.startx.log 2>&1 || true")
+            report["session_log"] = log_out
+            raise RuntimeError("satos-shell.exe / openbox / satos-bridge did not start in time")
+
+        time.sleep(4)
+
+        # Capture desktop screenshot
+        ppm1 = os.path.join(args.out, "01-desktop.ppm")
+        png1 = os.path.join(args.out, "01-desktop.png")
+        qmp_cmd(qmp_sock, "screendump", {"filename": ppm1})
+        time.sleep(1)
+        w1, h1, col1 = ppm_to_png(ppm1, png1)
+        report["checks"]["desktop_screenshot"] = {"w": w1, "h": h1, "sampled_colors": col1, "png": png1}
+        assert col1 >= 5, f"Desktop screenshot appears blank/solid ({col1} colors)"
+
+        # Verify OS identity, binfmt_misc, bridge status, and linux.exe inside Wine
+        verify_script = r'''
+set -e
+echo "===OS_RELEASE==="
+cat /etc/os-release
+echo "===UNAME==="
+uname -a
+echo "===BINFMT==="
+cat /proc/sys/fs/binfmt_misc/satOS-Win32 2>&1 || true
+echo "===BRIDGE_STATUS==="
+TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token)
+python3 -c "
+import json, socket
+s = socket.create_connection(('127.0.0.1', 47320), 2)
+s.sendall((json.dumps({'token': '$TOK', 'cmd': 'status'}) + '\n').encode())
+print(s.recv(4096).decode().strip())
+"
+echo "===LINUX_EXE_IN_WINE==="
+DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK" wine "C:\\windows\\system32\\linux.exe" uname -sr
+'''
+        rc, vout, verr = ssh_run(args.ssh_port, verify_script, timeout=45)
+        report["checks"]["guest_verify_rc"] = rc
+        report["checks"]["guest_verify_out"] = vout
+        if rc != 0:
+            raise RuntimeError(f"Guest verify failed rc={rc}: {verr}\n{vout}")
+        assert "ID=satos" in vout, "Missing ID=satos in /etc/os-release"
+        assert "Linux" in vout.split("===LINUX_EXE_IN_WINE===")[-1], "linux.exe bridge call from Wine failed"
+
+        # Launch ReactOS Paint + satos-about.exe + native Linux xterm side-by-side!
+        launch_script = r'''
+TOK=$(cat /tmp/satos-bridge.token 2>/dev/null || cat /run/user/1000/satos-bridge.token)
+export DISPLAY=:0 WINEPREFIX=$HOME/.wine SATOS_BRIDGE_TOKEN="$TOK"
+nohup wine "C:\\satOS\\reactos\\mspaint.exe" >/tmp/paint.log 2>&1 &
+nohup wine "C:\\satOS\\satos-about.exe" >/tmp/about.log 2>&1 &
+nohup xterm -geometry 60x18+460+60 -title "satOS Linux Terminal" -e "bash -c 'uname -a; echo ---; cat /etc/os-release; sleep 60'" >/tmp/xterm.log 2>&1 &
+sleep 8
+python3 -c "
+import json, socket
+s = socket.create_connection(('127.0.0.1', 47320), 2)
+s.sendall((json.dumps({'token': '$TOK', 'cmd': 'windows'}) + '\n').encode())
+print(s.recv(16384).decode().strip())
+"
+'''
+        rc2, wout, _ = ssh_run(args.ssh_port, launch_script, timeout=45)
+        report["checks"]["hybrid_windows_raw"] = wout.strip()
+        wjson = json.loads(wout.strip().splitlines()[-1])
+        items = wjson.get("items", [])
+        has_wine = any(it.get("is_wine") == 1 for it in items)
+        has_linux = any(it.get("is_wine") == 0 for it in items)
+        report["checks"]["hybrid_has_wine"] = has_wine
+        report["checks"]["hybrid_has_linux"] = has_linux
+        report["checks"]["hybrid_window_count"] = len(items)
+
+        # Capture hybrid desktop screenshot (Win32 ReactOS Paint + About satOS + Linux xterm + Taskbar)
+        ppm2 = os.path.join(args.out, "02-hybrid-apps.ppm")
+        png2 = os.path.join(args.out, "02-hybrid-apps.png")
+        qmp_cmd(qmp_sock, "screendump", {"filename": ppm2})
+        time.sleep(1)
+        w2, h2, col2 = ppm_to_png(ppm2, png2)
+        report["checks"]["hybrid_screenshot"] = {"w": w2, "h": h2, "sampled_colors": col2, "png": png2}
+
+        assert has_wine and has_linux, f"Expected BOTH Wine and Linux windows in bridge list, got: {items}"
+        report["verdict"] = "PASS"
+        print(f"[satos-test] PASS ({args.arch}): {len(items)} hybrid windows, screenshots at {png1}, {png2}")
+    except Exception as exc:
+        report["verdict"] = "FAIL"
+        report["error"] = str(exc)
+        print(f"[satos-test] FAIL ({args.arch}): {exc}", file=sys.stderr)
+    finally:
+        try:
+            if os.path.exists(qmp_sock):
+                qmp_cmd(qmp_sock, "quit")
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.send_signal(signal.SIGKILL)
+        rep_path = os.path.join(args.out, "report.json")
+        with open(rep_path, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=2)
+
+    return 0 if report.get("verdict") == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
