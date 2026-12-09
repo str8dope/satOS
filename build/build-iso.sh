@@ -258,24 +258,29 @@ else
     apt-get install -y --no-install-recommends winehq-stable
 fi
 "
+fi
 
-# Strip DWARF .debug_* symbols from WineHQ PE DLLs/EXEs (~75% Wine shrinkage, zero runtime loss!)
-echo "Stripping WineHQ PE debug symbols & dev tools ..."
+# Strip DWARF .debug_* symbols from WineHQ PE DLLs/EXEs & remove static compiler .a/.def archives (~75% Wine shrinkage, zero runtime loss!)
+echo "Stripping WineHQ PE debug symbols, static .a/.def libs & dev tools ..."
 du -sh "$ROOTFS/opt/wine-stable" || true
 rm -rf "$ROOTFS/opt/wine-stable/include" "$ROOTFS/opt/wine-stable/share/man" \
        "$ROOTFS/opt/wine-stable/lib/wine/i386-windows/winedbg.exe" \
        "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows/winedbg.exe"
+find "$ROOTFS/opt/wine-stable/lib/wine" -type f \( -name '*.a' -o -name '*.def' \) -delete 2>/dev/null || true
 for tool in widl winebuild winedump winegcc wineg++ winecpp winemaker wmc wrc function_grep.pl; do
     rm -f "$ROOTFS/opt/wine-stable/bin/$tool" "$ROOTFS/usr/bin/$tool"
 done
 if [ -d "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows" ] && command -v x86_64-w64-mingw32-strip >/dev/null 2>&1; then
-    find "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows" -type f -print0 | xargs -0 -r -n 32 -P 6 x86_64-w64-mingw32-strip --strip-debug 2>/dev/null || true
+    find "$ROOTFS/opt/wine-stable/lib/wine/x86_64-windows" -type f \
+        \( -name '*.dll' -o -name '*.exe' -o -name '*.drv' -o -name '*.sys' -o -name '*.ocx' -o -name '*.cpl' -o -name '*.acm' -o -name '*.ax' -o -name '*.ds' \) \
+        -print0 | xargs -0 -r -n 1 -P 6 x86_64-w64-mingw32-strip --strip-debug 2>/dev/null || true
 fi
 if [ -d "$ROOTFS/opt/wine-stable/lib/wine/i386-windows" ] && command -v i686-w64-mingw32-strip >/dev/null 2>&1; then
-    find "$ROOTFS/opt/wine-stable/lib/wine/i386-windows" -type f -print0 | xargs -0 -r -n 32 -P 6 i686-w64-mingw32-strip --strip-debug 2>/dev/null || true
+    find "$ROOTFS/opt/wine-stable/lib/wine/i386-windows" -type f \
+        \( -name '*.dll' -o -name '*.exe' -o -name '*.drv' -o -name '*.sys' -o -name '*.ocx' -o -name '*.cpl' -o -name '*.acm' -o -name '*.ax' -o -name '*.ds' \) \
+        -print0 | xargs -0 -r -n 1 -P 6 i686-w64-mingw32-strip --strip-debug 2>/dev/null || true
 fi
 du -sh "$ROOTFS/opt/wine-stable" || true
-fi
 
 echo "=== [6/7] Installing satOS userland, original Windows themes/assets, XFCE4 Aero config & live setup ==="
 rm -f "$ROOTFS/etc/os-release" "$ROOTFS/usr/lib/os-release"
