@@ -457,8 +457,12 @@ for ic in /usr/share/icons/Windows-7 /usr/share/icons/Windows-XP /usr/share/icon
     [ -d "$ic" ] && gtk-update-icon-cache -f -t "$ic" >/dev/null 2>&1 || true
 done
 
-# Pre-initialize /home/satos/.wine directly in squashfs for overlayfs CoW (~0 MB RAM)
-rm -f /home/satos/.wine/.satos-v05-applied
+# Use xz compression for initramfs (saves ~15-20 MB directly on the ISO outside squashfs)
+mkdir -p /etc/initramfs-tools/conf.d
+echo "COMPRESS=xz" > /etc/initramfs-tools/conf.d/satos-xz.conf
+
+# Pre-initialize /home/satos/.wine cleanly from the stripped Wine DLLs so squashfs deduplicates 100% (~0 MB extra!)
+rm -rf /home/satos/.wine
 su - satos -c "WINEDLLOVERRIDES=\"mscoree,mshtml=\" WINEPREFIX=/home/satos/.wine /usr/local/bin/satos-wine-init" || true
 chown -R satos:satos /home/satos/.wine /home/satos/.config /home/satos/.icons /home/satos/.Xresources 2>/dev/null || true
 
